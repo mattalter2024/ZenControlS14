@@ -5,39 +5,132 @@ using ZenControlS14.Core.Models;
 namespace ZenControlS14.App.UI;
 
 /// <summary>
-/// Zenbook S 14 Ceraluminum-inspired dark theme palette, fonts, and GDI+ drawing helpers.
+/// High-contrast Light (Scandinavian Ceramic) and Dark (Antrim OLED) palettes with boosted readability.
 /// </summary>
+public sealed record ThemePalette(
+    bool IsDark,
+    Color BgWindow,
+    Color BgSidebar,
+    Color BgCard,
+    Color BgCardHover,
+    Color BgInput,
+    Color Border,
+    Color BorderSubtle,
+    Color GridLine,
+    Color TextPrimary,
+    Color TextSecondary,
+    Color TextMuted,
+    Color AccentCyan,
+    Color AccentEmerald,
+    Color AccentAmber,
+    Color AccentCoral,
+    Color AccentViolet,
+    Color PrimaryButtonBg,
+    Color PrimaryButtonHoverBg,
+    Color PrimaryButtonText,
+    Color SecondaryButtonBg,
+    Color SecondaryButtonHoverBg,
+    Color TooltipBg);
+
 public static class Theme
 {
-    // Backgrounds (Antrim / Zumaia matte charcoal)
-    public static readonly Color BgWindow = Color.FromArgb(16, 18, 22);
-    public static readonly Color BgSidebar = Color.FromArgb(20, 23, 29);
-    public static readonly Color BgCard = Color.FromArgb(25, 29, 37);
-    public static readonly Color BgCardHover = Color.FromArgb(32, 37, 47);
-    public static readonly Color BgInput = Color.FromArgb(18, 21, 27);
-    public static readonly Color Border = Color.FromArgb(42, 48, 60);
-    public static readonly Color BorderSubtle = Color.FromArgb(31, 36, 46);
+    public static readonly ThemePalette LightPalette = new(
+        IsDark: false,
+        BgWindow: Color.FromArgb(241, 245, 249),          // Soft slate-white canvas
+        BgSidebar: Color.FromArgb(255, 255, 255),         // Pure crisp white header & tab bar
+        BgCard: Color.FromArgb(255, 255, 255),            // Crisp white cards
+        BgCardHover: Color.FromArgb(238, 244, 250),       // Subtle cool hover
+        BgInput: Color.FromArgb(248, 250, 252),           // Clean plot/list surface
+        Border: Color.FromArgb(203, 213, 225),            // Clear slate hairline
+        BorderSubtle: Color.FromArgb(226, 232, 240),
+        GridLine: Color.FromArgb(226, 232, 240),
+        TextPrimary: Color.FromArgb(15, 23, 42),          // Deep charcoal ink (WCAG AAA)
+        TextSecondary: Color.FromArgb(51, 65, 85),        // High-contrast slate
+        TextMuted: Color.FromArgb(71, 85, 105),           // Always legible muted slate
+        AccentCyan: Color.FromArgb(2, 132, 199),          // Deep sky blue
+        AccentEmerald: Color.FromArgb(5, 150, 105),       // Rich emerald
+        AccentAmber: Color.FromArgb(217, 119, 6),         // Rich readable amber
+        AccentCoral: Color.FromArgb(225, 29, 72),         // Crisp rose red
+        AccentViolet: Color.FromArgb(124, 58, 237),       // Deep violet
+        PrimaryButtonBg: Color.FromArgb(2, 132, 199),
+        PrimaryButtonHoverBg: Color.FromArgb(3, 105, 161),
+        PrimaryButtonText: Color.White,
+        SecondaryButtonBg: Color.FromArgb(241, 245, 249),
+        SecondaryButtonHoverBg: Color.FromArgb(226, 232, 240),
+        TooltipBg: Color.FromArgb(245, 255, 255, 255));
 
-    // Typography
-    public static readonly Color TextPrimary = Color.FromArgb(241, 245, 249);
-    public static readonly Color TextSecondary = Color.FromArgb(156, 163, 175);
-    public static readonly Color TextMuted = Color.FromArgb(107, 114, 128);
+    public static readonly ThemePalette DarkPalette = new(
+        IsDark: true,
+        BgWindow: Color.FromArgb(15, 18, 24),
+        BgSidebar: Color.FromArgb(21, 25, 33),
+        BgCard: Color.FromArgb(27, 32, 42),
+        BgCardHover: Color.FromArgb(36, 43, 56),
+        BgInput: Color.FromArgb(19, 23, 31),
+        Border: Color.FromArgb(58, 68, 86),               // Stronger contrast borders
+        BorderSubtle: Color.FromArgb(42, 50, 65),
+        GridLine: Color.FromArgb(44, 52, 68),
+        TextPrimary: Color.FromArgb(248, 250, 252),       // Pure bright white
+        TextSecondary: Color.FromArgb(203, 213, 225),     // Bright readable secondary
+        TextMuted: Color.FromArgb(156, 168, 186),         // Clearly legible muted
+        AccentCyan: Color.FromArgb(56, 189, 248),
+        AccentEmerald: Color.FromArgb(52, 211, 153),
+        AccentAmber: Color.FromArgb(251, 191, 36),
+        AccentCoral: Color.FromArgb(251, 113, 133),
+        AccentViolet: Color.FromArgb(167, 139, 250),
+        PrimaryButtonBg: Color.FromArgb(14, 116, 144),
+        PrimaryButtonHoverBg: Color.FromArgb(8, 145, 178),
+        PrimaryButtonText: Color.White,
+        SecondaryButtonBg: Color.FromArgb(36, 43, 56),
+        SecondaryButtonHoverBg: Color.FromArgb(49, 58, 75),
+        TooltipBg: Color.FromArgb(240, 18, 22, 30));
 
-    // Semantic accents
-    public static readonly Color AccentCyan = Color.FromArgb(56, 189, 248);     // Fans & Standard
-    public static readonly Color AccentEmerald = Color.FromArgb(52, 211, 153);  // Whisper & Battery OK
-    public static readonly Color AccentAmber = Color.FromArgb(245, 158, 11);    // Performance & CPU Power
-    public static readonly Color AccentCoral = Color.FromArgb(251, 113, 133);   // Full-Speed & Hot
-    public static readonly Color AccentViolet = Color.FromArgb(167, 139, 250);  // Secondary Fan / Diagnostics
+    private static ThemePalette _current = LightPalette;
 
-    // Fonts
-    public static readonly Font FontBrand = new("Segoe UI", 13.5f, FontStyle.Bold);
-    public static readonly Font FontHeading = new("Segoe UI", 11.5f, FontStyle.Bold);
-    public static readonly Font FontSubheading = new("Segoe UI", 9.5f, FontStyle.Bold);
-    public static readonly Font FontBody = new("Segoe UI", 9.2f, FontStyle.Regular);
-    public static readonly Font FontSmall = new("Segoe UI", 8.2f, FontStyle.Regular);
-    public static readonly Font FontMetric = new("Segoe UI", 18f, FontStyle.Bold);
-    public static readonly Font FontMono = new("Consolas", 9f, FontStyle.Regular);
+    public static ThemePalette Current => _current;
+    public static bool IsDark => _current.IsDark;
+
+    public static event EventHandler? ThemeChanged;
+
+    public static void SetDarkMode(bool isDark)
+    {
+        var next = isDark ? DarkPalette : LightPalette;
+        if (ReferenceEquals(_current, next)) return;
+        _current = next;
+        ThemeChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    // Dynamic palette accessors
+    public static Color BgWindow => _current.BgWindow;
+    public static Color BgSidebar => _current.BgSidebar;
+    public static Color BgCard => _current.BgCard;
+    public static Color BgCardHover => _current.BgCardHover;
+    public static Color BgInput => _current.BgInput;
+    public static Color Border => _current.Border;
+    public static Color BorderSubtle => _current.BorderSubtle;
+    public static Color GridLine => _current.GridLine;
+    public static Color TextPrimary => _current.TextPrimary;
+    public static Color TextSecondary => _current.TextSecondary;
+    public static Color TextMuted => _current.TextMuted;
+    public static Color AccentCyan => _current.AccentCyan;
+    public static Color AccentEmerald => _current.AccentEmerald;
+    public static Color AccentAmber => _current.AccentAmber;
+    public static Color AccentCoral => _current.AccentCoral;
+    public static Color AccentViolet => _current.AccentViolet;
+    public static Color PrimaryButtonBg => _current.PrimaryButtonBg;
+    public static Color PrimaryButtonHoverBg => _current.PrimaryButtonHoverBg;
+    public static Color PrimaryButtonText => _current.PrimaryButtonText;
+    public static Color SecondaryButtonBg => _current.SecondaryButtonBg;
+    public static Color SecondaryButtonHoverBg => _current.SecondaryButtonHoverBg;
+    public static Color TooltipBg => _current.TooltipBg;
+
+    // Larger, high-legibility typography for 14" 3K OLED displays
+    public static readonly Font FontBrand = new("Segoe UI", 14f, FontStyle.Bold);
+    public static readonly Font FontHeading = new("Segoe UI", 11.8f, FontStyle.Bold);
+    public static readonly Font FontSubheading = new("Segoe UI", 10f, FontStyle.Bold);
+    public static readonly Font FontBody = new("Segoe UI", 9.8f, FontStyle.Regular);
+    public static readonly Font FontSmall = new("Segoe UI", 9f, FontStyle.Regular);
+    public static readonly Font FontMetric = new("Segoe UI", 19.5f, FontStyle.Bold);
+    public static readonly Font FontMono = new("Consolas", 9.6f, FontStyle.Regular);
 
     public static Color AccentForMode(ThermalMode mode) => mode switch
     {
@@ -57,6 +150,14 @@ public static class Theme
         return AccentCoral;
     }
 
+    public static Color Blend(Color baseColor, Color accent, float amount)
+    {
+        int r = (int)Math.Clamp(baseColor.R + (accent.R - baseColor.R) * amount, 0, 255);
+        int g = (int)Math.Clamp(baseColor.G + (accent.G - baseColor.G) * amount, 0, 255);
+        int b = (int)Math.Clamp(baseColor.B + (accent.B - baseColor.B) * amount, 0, 255);
+        return Color.FromArgb(r, g, b);
+    }
+
     public static GraphicsPath CreateRoundedRect(Rectangle bounds, int radius)
     {
         int d = radius * 2;
@@ -74,9 +175,6 @@ public static class Theme
         return path;
     }
 
-    /// <summary>
-    /// Generates a crisp vector tray/window icon representing the active thermal mode.
-    /// </summary>
     public static Icon CreateModeIcon(ThermalMode mode)
     {
         using var bmp = new Bitmap(32, 32);
@@ -85,19 +183,18 @@ public static class Theme
         g.Clear(Color.Transparent);
 
         Color accent = AccentForMode(mode);
-        using var bgBrush = new SolidBrush(Color.FromArgb(24, 28, 36));
+        Color hubBg = IsDark ? Color.FromArgb(24, 28, 36) : Color.White;
+        using var bgBrush = new SolidBrush(hubBg);
         using var ringPen = new Pen(accent, 2.5f);
         g.FillEllipse(bgBrush, 2, 2, 28, 28);
         g.DrawEllipse(ringPen, 3, 3, 26, 26);
 
-        // Stylized 3-blade rotor inside ring
         using var bladeBrush = new SolidBrush(accent);
         g.TranslateTransform(16, 16);
         for (int i = 0; i < 3; i++)
-        {
             g.FillPie(bladeBrush, -9, -9, 18, 18, i * 120 - 15, 58);
-        }
-        using var hubBrush = new SolidBrush(Color.FromArgb(24, 28, 36));
+
+        using var hubBrush = new SolidBrush(hubBg);
         g.FillEllipse(hubBrush, -3.5f, -3.5f, 7, 7);
 
         IntPtr hIcon = bmp.GetHicon();

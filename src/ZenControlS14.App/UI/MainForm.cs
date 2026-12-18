@@ -27,15 +27,16 @@ public sealed class MainForm : Form
     private readonly Panel _contentHost;
     private readonly Label _headerModeBadge;
     private readonly Label _headerAcpiStatus;
+    private readonly ZenButton _btnThemeToggle;
 
-    private readonly DashboardPanel _dashboardPanel = new();
-    private readonly LiveMonitorPanel _monitorPanel = new();
-    private readonly FanCurvePanel _fanCurvePanel = new();
-    private readonly FanTuningPanel _fanTuningPanel = new();
-    private readonly CpuControlPanel _cpuPanel = new();
-    private readonly PowerLimitsPanel _powerLimitsPanel = new();
-    private readonly AutomationPanel _automationPanel = new();
-    private readonly DiagnosticsPanel _diagnosticsPanel = new();
+    private readonly DashboardPanel _dashboardPanel;
+    private readonly LiveMonitorPanel _monitorPanel;
+    private readonly FanCurvePanel _fanCurvePanel;
+    private readonly FanTuningPanel _fanTuningPanel;
+    private readonly CpuControlPanel _cpuPanel;
+    private readonly PowerLimitsPanel _powerLimitsPanel;
+    private readonly AutomationPanel _automationPanel;
+    private readonly DiagnosticsPanel _diagnosticsPanel;
 
     // System Tray & Polling Timer
     private readonly NotifyIcon _trayIcon;
@@ -49,15 +50,20 @@ public sealed class MainForm : Form
 
     public MainForm(bool startMinimizedArg)
     {
+        // Load config and initialize Light / Dark theme BEFORE building UI controls
+        _configStore = new ConfigStore();
+        _config = _configStore.Load();
+        Theme.SetDarkMode(ResolveIsDark(_config.ThemeMode));
+
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = "ZenControl S14 — ASUS Zenbook S 14 (UX5406AA)";
-        Size = new Size(980, 690);
-        MinimumSize = new Size(820, 560);
+        Size = new Size(1000, 710);
+        MinimumSize = new Size(840, 580);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Theme.BgWindow;
         ForeColor = Theme.TextPrimary;
         Font = Theme.FontBody;
-        Icon = Theme.CreateModeIcon(ThermalMode.Standard);
+        Icon = Theme.CreateModeIcon(_config.ActiveMode);
 
         // Initialize hardware transport (real \\.\ATKACPI on ASUS Windows, safe UX5406AA simulator otherwise)
         IAsusAcpiTransport transport = new Win32AtkAcpiTransport();
@@ -70,9 +76,17 @@ public sealed class MainForm : Form
         _acpi = new AsusAcpiProtocol(transport);
         _powerService = new WindowsPowerService();
         _telemetryService = new TelemetryService(_acpi, _powerService);
-        _configStore = new ConfigStore();
-        _config = _configStore.Load();
         _orchestrator = new ProfileOrchestrator(_acpi, _powerService);
+
+        // Instantiate all 8 tab panels using the active theme
+        _dashboardPanel = new DashboardPanel();
+        _monitorPanel = new LiveMonitorPanel();
+        _fanCurvePanel = new FanCurvePanel();
+        _fanTuningPanel = new FanTuningPanel();
+        _cpuPanel = new CpuControlPanel();
+        _powerLimitsPanel = new PowerLimitsPanel();
+        _automationPanel = new AutomationPanel();
+        _diagnosticsPanel = new DiagnosticsPanel();
 
         // --- Compact Top Header Bar ---
         var headerBar = new TableLayoutPanel
@@ -83,7 +97,8 @@ public sealed class MainForm : Form
             ColumnCount = 3,
             RowCount = 1,
             BackColor = Theme.BgSidebar,
-            Padding = new Padding(18, 12, 18, 8)
+            Tag = ThemeRole.SidebarSurface,
+            Padding = new Padding(18, 10, 18, 8)
         };
         headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
@@ -96,6 +111,7 @@ public sealed class MainForm : Form
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = false,
             BackColor = Theme.BgSidebar,
+            Tag = ThemeRole.SidebarSurface,
             Margin = new Padding(0)
         };
 
@@ -105,8 +121,9 @@ public sealed class MainForm : Form
             Font = Theme.FontBrand,
             ForeColor = Theme.TextPrimary,
             BackColor = Theme.BgSidebar,
+            Tag = ThemeRole.TextPrimary,
             AutoSize = true,
-            Margin = new Padding(0, 0, 10, 0)
+            Margin = new Padding(0, 2, 10, 0)
         };
 
         var brandSub = new Label
@@ -115,8 +132,9 @@ public sealed class MainForm : Form
             Font = Theme.FontSmall,
             ForeColor = Theme.AccentCyan,
             BackColor = Theme.BgSidebar,
+            Tag = ThemeRole.AccentCyan,
             AutoSize = true,
-            Margin = new Padding(0, 6, 0, 0)
+            Margin = new Padding(0, 7, 0, 0)
         };
 
         brandFlow.Controls.Add(brandTitle);
@@ -129,6 +147,7 @@ public sealed class MainForm : Form
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = false,
             BackColor = Theme.BgSidebar,
+            Tag = ThemeRole.SidebarSurface,
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0)
         };
@@ -136,12 +155,12 @@ public sealed class MainForm : Form
         _headerModeBadge = new Label
         {
             Text = "Standard",
-            Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+            Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
             ForeColor = Theme.AccentCyan,
             BackColor = Theme.BgCard,
-            Padding = new Padding(10, 4, 10, 4),
+            Padding = new Padding(10, 5, 10, 5),
             AutoSize = true,
-            Margin = new Padding(0, 2, 10, 0)
+            Margin = new Padding(0, 3, 10, 0)
         };
 
         _headerAcpiStatus = new Label
@@ -151,14 +170,27 @@ public sealed class MainForm : Form
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgSidebar,
             AutoSize = true,
-            Margin = new Padding(0, 6, 0, 0)
+            Margin = new Padding(0, 8, 12, 0)
+        };
+
+        _btnThemeToggle = new ZenButton(Theme.IsDark ? "Light Mode" : "Dark Mode", primary: false)
+        {
+            MinimumSize = new Size(98, 32),
+            Padding = new Padding(10, 3, 10, 3),
+            Margin = new Padding(0, 1, 0, 0)
+        };
+        _btnThemeToggle.Click += (_, _) =>
+        {
+            AppThemeMode next = Theme.IsDark ? AppThemeMode.Light : AppThemeMode.Dark;
+            ApplyThemeMode(next, persist: true);
         };
 
         rightStatusFlow.Controls.Add(_headerModeBadge);
         rightStatusFlow.Controls.Add(_headerAcpiStatus);
+        rightStatusFlow.Controls.Add(_btnThemeToggle);
 
         headerBar.Controls.Add(brandFlow, 0, 0);
-        headerBar.Controls.Add(new Panel { Height = 1, BackColor = Theme.BgSidebar }, 1, 0);
+        headerBar.Controls.Add(new Panel { Height = 1, BackColor = Theme.BgSidebar, Tag = ThemeRole.SidebarSurface }, 1, 0);
         headerBar.Controls.Add(rightStatusFlow, 2, 0);
 
         // --- Horizontal Section Tab Bar ---
@@ -177,16 +209,17 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Top,
             Height = 1,
-            BackColor = Theme.Border
+            BackColor = Theme.Border,
+            Tag = ThemeRole.BorderDivider
         };
 
         _contentHost = new Panel
         {
             Dock = DockStyle.Fill,
-            BackColor = Theme.BgWindow
+            BackColor = Theme.BgWindow,
+            Tag = ThemeRole.WindowSurface
         };
 
-        // Add in WinForms dock order (Fill first, then Bottom-to-Top for Dock=Top)
         Controls.Add(_contentHost);
         Controls.Add(tabBorder);
         Controls.Add(_tabBar);
@@ -268,7 +301,13 @@ public sealed class MainForm : Form
             _config.StartMinimizedToTray = update.StartMinimized;
             _config.MinimizeToTrayOnClose = update.MinimizeToTrayOnClose;
             _config.TelemetryIntervalMs = update.TelemetryIntervalMs;
+
+            bool themeChanged = _config.ThemeMode != update.ThemeMode;
+            _config.ThemeMode = update.ThemeMode;
             _configStore.Save(_config);
+
+            if (themeChanged)
+                ApplyThemeMode(update.ThemeMode, persist: false);
 
             if (_telemetryTimer is not null)
                 _telemetryTimer.Interval = Math.Clamp(_config.TelemetryIntervalMs, 1000, 5000);
@@ -291,6 +330,8 @@ public sealed class MainForm : Form
         }
 
         trayMenu.Items.Add(new ToolStripSeparator());
+        var toggleThemeTray = new ToolStripMenuItem("Toggle Light / Dark Theme");
+        toggleThemeTray.Click += (_, _) => ApplyThemeMode(Theme.IsDark ? AppThemeMode.Light : AppThemeMode.Dark, persist: true);
         var showItem = new ToolStripMenuItem("Open ZenControl S14");
         showItem.Click += (_, _) => RestoreFromTray();
         var exitItem = new ToolStripMenuItem("Exit");
@@ -299,6 +340,7 @@ public sealed class MainForm : Form
             _forceExit = true;
             Close();
         };
+        trayMenu.Items.Add(toggleThemeTray);
         trayMenu.Items.Add(showItem);
         trayMenu.Items.Add(exitItem);
 
@@ -324,13 +366,60 @@ public sealed class MainForm : Form
 
         Shown += async (_, _) =>
         {
-            DarkTitleBar.Apply(Handle);
+            DarkTitleBar.Apply(Handle, Theme.IsDark);
             await InitializeHardwareAsync();
             if (startMinimizedArg || _config.StartMinimizedToTray)
             {
                 Hide();
             }
         };
+    }
+
+    private static bool ResolveIsDark(AppThemeMode mode) => mode switch
+    {
+        AppThemeMode.Dark => true,
+        AppThemeMode.Light => false,
+        AppThemeMode.System => DarkTitleBar.IsWindowsDarkMode(),
+        _ => false
+    };
+
+    private void ApplyThemeMode(AppThemeMode mode, bool persist)
+    {
+        if (persist)
+        {
+            _config.ThemeMode = mode;
+            _configStore.Save(_config);
+            _automationPanel.LoadConfig(_config);
+        }
+
+        Theme.SetDarkMode(ResolveIsDark(mode));
+        DarkTitleBar.Apply(Handle, Theme.IsDark);
+
+        SuspendLayout();
+        BackColor = Theme.BgWindow;
+        ForeColor = Theme.TextPrimary;
+
+        ThemeApplicator.ApplyRecursive(this);
+        foreach (Control panel in new Control[]
+                 {
+                     _dashboardPanel, _monitorPanel, _fanCurvePanel, _fanTuningPanel,
+                     _cpuPanel, _powerLimitsPanel, _automationPanel, _diagnosticsPanel
+                 })
+        {
+            panel.BackColor = Theme.BgWindow;
+            ThemeApplicator.ApplyRecursive(panel);
+        }
+        _diagnosticsPanel.RefreshSubPagesTheme();
+
+        _btnThemeToggle.Text = Theme.IsDark ? "Light Mode" : "Dark Mode";
+        _headerModeBadge.BackColor = Theme.BgCard;
+        _headerAcpiStatus.BackColor = Theme.BgSidebar;
+        _headerAcpiStatus.ForeColor = _capabilities.IsSimulated ? Theme.AccentAmber : Theme.AccentEmerald;
+        _dashboardPanel.SetBatteryLimit(_config.BatteryChargeLimitPercent, _capabilities.SupportsBatteryLimit);
+        UpdateModeAndTrayChrome();
+
+        ResumeLayout(performLayout: true);
+        Refresh();
     }
 
     private void ShowTabPanel(string key)
@@ -505,6 +594,7 @@ public sealed class MainForm : Form
         var spec = Ux5406AaHardwareSpecs.Modes[_config.ActiveMode];
         _headerModeBadge.Text = spec.Name;
         _headerModeBadge.ForeColor = Theme.AccentForMode(_config.ActiveMode);
+        _headerModeBadge.BackColor = Theme.BgCard;
 
         foreach (var (m, item) in _trayModeItems)
             item.Checked = m == _config.ActiveMode;

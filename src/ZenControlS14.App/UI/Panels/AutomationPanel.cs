@@ -17,6 +17,7 @@ public sealed class AutomationPanel : UserControl
     private readonly CheckBox _chkStartWithWindows;
     private readonly CheckBox _chkStartMinimized;
     private readonly CheckBox _chkMinimizeToTray;
+    private readonly ComboBox _cmbThemeMode;
     private readonly SliderRow _pollIntervalSlider;
     private readonly Label _conflictStatusLabel;
 
@@ -31,10 +32,14 @@ public sealed class AutomationPanel : UserControl
         bool StartWithWindows,
         bool StartMinimized,
         bool MinimizeToTrayOnClose,
-        int TelemetryIntervalMs);
+        int TelemetryIntervalMs,
+        AppThemeMode ThemeMode);
 
     private static readonly ThermalMode[] AllModes =
         [ThermalMode.Whisper, ThermalMode.Standard, ThermalMode.Performance, ThermalMode.FullSpeed];
+
+    private static readonly AppThemeMode[] AllThemes =
+        [AppThemeMode.Light, AppThemeMode.Dark, AppThemeMode.System];
 
     public AutomationPanel()
     {
@@ -79,6 +84,7 @@ public sealed class AutomationPanel : UserControl
             Font = Theme.FontBody,
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgCard,
+            Tag = ThemeRole.TextSecondary,
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 6, 16, 10)
@@ -91,6 +97,7 @@ public sealed class AutomationPanel : UserControl
             Font = Theme.FontBody,
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgCard,
+            Tag = ThemeRole.TextSecondary,
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 6, 16, 6)
@@ -105,20 +112,51 @@ public sealed class AutomationPanel : UserControl
 
         root.Controls.Add(powerCard, 0, 0);
 
-        // Card 2: Startup, Tray & Polling
+        // Card 2: Appearance, Startup, Tray & Polling
         var trayCard = new RoundedCardPanel();
         var trayStack = UiFactory.CreateCardStack(trayCard);
-        trayStack.Controls.Add(UiFactory.Heading("Windows Startup, System Tray & Polling"), 0, 0);
+        trayStack.Controls.Add(UiFactory.Heading("Appearance, Windows Startup & System Tray"), 0, 0);
+
+        var themeRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Theme.BgCard,
+            Margin = new Padding(0, 2, 0, 8)
+        };
+        themeRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        themeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+
+        var lblTheme = new Label
+        {
+            Text = "Interface Theme:",
+            Font = Theme.FontBody,
+            ForeColor = Theme.TextSecondary,
+            BackColor = Theme.BgCard,
+            Tag = ThemeRole.TextSecondary,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 6, 16, 4)
+        };
+        _cmbThemeMode = UiFactory.DarkCombo(260);
+        _cmbThemeMode.Items.AddRange(["Light Mode (High Contrast)", "Dark Mode (OLED)", "Follow Windows 11 Setting"]);
+        _cmbThemeMode.SelectedIndex = 0;
+        themeRow.Controls.Add(lblTheme, 0, 0);
+        themeRow.Controls.Add(_cmbThemeMode, 1, 0);
 
         _chkStartWithWindows = UiFactory.DarkCheckBox("Launch ZenControl S14 automatically when Windows starts (user-level Run key)");
         _chkStartMinimized = UiFactory.DarkCheckBox("Start minimized to system tray");
         _chkMinimizeToTray = UiFactory.DarkCheckBox("Minimize to system tray when closing window (use tray menu → Exit to quit)");
         _pollIntervalSlider = new SliderRow("Telemetry & Smart Governor Poll Interval", 1000, 5000, 1500, v => $"{v / 1000.0:F1} s", 500);
 
-        trayStack.Controls.Add(_chkStartWithWindows, 0, 1);
-        trayStack.Controls.Add(_chkStartMinimized, 0, 2);
-        trayStack.Controls.Add(_chkMinimizeToTray, 0, 3);
-        trayStack.Controls.Add(_pollIntervalSlider, 0, 4);
+        trayStack.Controls.Add(themeRow, 0, 1);
+        trayStack.Controls.Add(_chkStartWithWindows, 0, 2);
+        trayStack.Controls.Add(_chkStartMinimized, 0, 3);
+        trayStack.Controls.Add(_chkMinimizeToTray, 0, 4);
+        trayStack.Controls.Add(_pollIntervalSlider, 0, 5);
 
         root.Controls.Add(trayCard, 0, 1);
 
@@ -141,6 +179,7 @@ public sealed class AutomationPanel : UserControl
         _chkAutoPowerSwitch.CheckedChanged += onChange;
         _cmbAcMode.SelectedIndexChanged += onChange;
         _cmbBatMode.SelectedIndexChanged += onChange;
+        _cmbThemeMode.SelectedIndexChanged += onChange;
         _chkStartWithWindows.CheckedChanged += onChange;
         _chkStartMinimized.CheckedChanged += onChange;
         _chkMinimizeToTray.CheckedChanged += onChange;
@@ -155,6 +194,7 @@ public sealed class AutomationPanel : UserControl
             _chkAutoPowerSwitch.Checked = config.AutoSwitchOnPowerChange;
             _cmbAcMode.SelectedIndex = Math.Max(0, Array.IndexOf(AllModes, config.AcPowerMode));
             _cmbBatMode.SelectedIndex = Math.Max(0, Array.IndexOf(AllModes, config.BatteryPowerMode));
+            _cmbThemeMode.SelectedIndex = Math.Max(0, Array.IndexOf(AllThemes, config.ThemeMode));
             _chkStartWithWindows.Checked = config.StartWithWindows;
             _chkStartMinimized.Checked = config.StartMinimizedToTray;
             _chkMinimizeToTray.Checked = config.MinimizeToTrayOnClose;
@@ -194,7 +234,8 @@ public sealed class AutomationPanel : UserControl
             _chkStartWithWindows.Checked,
             _chkStartMinimized.Checked,
             _chkMinimizeToTray.Checked,
-            _pollIntervalSlider.Value));
+            _pollIntervalSlider.Value,
+            AllThemes[Math.Clamp(_cmbThemeMode.SelectedIndex, 0, AllThemes.Length - 1)]));
     }
 
     private static ComboBox CreateModeCombo()

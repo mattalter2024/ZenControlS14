@@ -190,9 +190,9 @@ public sealed class DashboardPanel : UserControl
         foreach (int limit in new[] { 60, 80, 100 })
         {
             int cap = limit;
-            var btn = new ZenButton($"{limit}%", primary: false, Theme.AccentEmerald)
+            var btn = new ZenButton($"{limit}%", primary: false, () => Theme.AccentEmerald)
             {
-                MinimumSize = new Size(68, 34),
+                MinimumSize = new Size(72, 36),
                 Margin = new Padding(6, 0, 0, 0)
             };
             btn.Click += (_, _) => BatteryLimitSelected?.Invoke(this, cap);
@@ -218,9 +218,7 @@ public sealed class DashboardPanel : UserControl
     {
         foreach (var (limit, btn) in _batteryLimitButtons)
         {
-            bool active = limit == percent;
-            btn.BackColor = active ? Color.FromArgb(20, 74, 58) : Theme.BgCardHover;
-            btn.FlatAppearance.BorderColor = active ? Theme.AccentEmerald : Theme.Border;
+            btn.SetHighlight(limit == percent, () => Theme.AccentEmerald);
             btn.Enabled = supported;
         }
         _batteryStatusLabel.Text = supported

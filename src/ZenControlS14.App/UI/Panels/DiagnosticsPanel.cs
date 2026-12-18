@@ -58,6 +58,7 @@ public sealed class DiagnosticsPanel : UserControl
         _subTabs = new ZenTabBar
         {
             Dock = DockStyle.Top,
+            UseWindowSurface = true,
             BackColor = Theme.BgWindow,
             Padding = new Padding(0, 0, 0, 10)
         };
@@ -82,7 +83,7 @@ public sealed class DiagnosticsPanel : UserControl
         capLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         capLayout.Controls.Add(UiFactory.Heading("UX5406AA Hardware Identity & Probed ATKACPI Matrix"), 0, 0);
-        _identityLabel = UiFactory.Description("Detecting system model, processor, and BIOS...", Theme.AccentCyan);
+        _identityLabel = UiFactory.Description("Detecting system model, processor, and BIOS...", ThemeRole.AccentCyan);
         capLayout.Controls.Add(_identityLabel, 0, 1);
 
         _capsList = new ListView
@@ -129,9 +130,9 @@ public sealed class DiagnosticsPanel : UserControl
             Margin = new Padding(0, 4, 0, 8)
         };
 
-        _btnQuickScan = new ZenButton("Quick Scan (Thermal / Fan / Power)", primary: true, Theme.AccentCyan) { Margin = new Padding(0, 0, 8, 6) };
+        _btnQuickScan = new ZenButton("Quick Scan (Thermal / Fan / Power)", primary: true, () => Theme.AccentCyan) { Margin = new Padding(0, 0, 8, 6) };
         _btnFullScan = new ZenButton("Full Scan (0x0000..0x0016)") { Margin = new Padding(0, 0, 8, 6) };
-        _btnExport = new ZenButton("Export Report", primary: false, Theme.AccentEmerald) { Enabled = false, Margin = new Padding(0, 0, 12, 6) };
+        _btnExport = new ZenButton("Export Report", primary: false, () => Theme.AccentEmerald) { Enabled = false, Margin = new Padding(0, 0, 12, 6) };
         _progressBar = new ProgressBar
         {
             Size = new Size(180, 22),
@@ -171,6 +172,16 @@ public sealed class DiagnosticsPanel : UserControl
         Controls.Add(root);
 
         _subTabs.SelectTab("caps", raiseEvent: true);
+    }
+
+    public void RefreshSubPagesTheme()
+    {
+        ThemeApplicator.ApplyRecursive(_capsPage);
+        ThemeApplicator.ApplyRecursive(_scannerPage);
+        foreach (ListViewItem item in _capsList.Items)
+            item.ForeColor = item.SubItems[2].Text == "Supported" ? Theme.AccentEmerald : Theme.TextMuted;
+        foreach (ListViewItem item in _scanList.Items)
+            item.ForeColor = Theme.TextPrimary;
     }
 
     private void SwitchSubTab(string key)

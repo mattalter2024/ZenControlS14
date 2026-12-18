@@ -62,7 +62,7 @@ public sealed class FanTuningPanel : UserControl
         hystStack.Controls.Add(_hystUpSlider, 0, 3);
         hystStack.Controls.Add(_hystDownSlider, 0, 4);
 
-        _btnApplyHysteresis = new ZenButton("Apply Hysteresis", primary: true, Theme.AccentCyan)
+        _btnApplyHysteresis = new ZenButton("Apply Hysteresis", primary: true, () => Theme.AccentCyan)
         {
             Margin = new Padding(0, 6, 0, 0)
         };
@@ -85,7 +85,7 @@ public sealed class FanTuningPanel : UserControl
         fbStack.Controls.Add(UiFactory.Description(
             "Works on every UX5406AA BIOS revision (even if direct EC fan curves are locked): automatically steps between Whisper, Standard, Performance, and Full-Speed based on live CPU temperature."), 0, 1);
 
-        _chkSmartFallback = UiFactory.DarkCheckBox("Enable automatic thermal mode steering", Theme.AccentEmerald);
+        _chkSmartFallback = UiFactory.DarkCheckBox("Enable automatic thermal mode steering", ThemeRole.AccentEmerald);
         fbStack.Controls.Add(_chkSmartFallback, 0, 2);
 
         _stdTempSlider = new SliderRow("Whisper → Standard entry threshold", 45, 75, 58, v => $"{v} °C", 5);

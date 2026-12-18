@@ -163,7 +163,7 @@ public sealed class CpuControlPanel : UserControl
             BackColor = Theme.BgCard,
             Margin = new Padding(0, 8, 0, 0)
         };
-        var btnApply = new ZenButton("Apply CPU Settings", primary: true, Theme.AccentCyan) { Margin = new Padding(0, 0, 8, 0) };
+        var btnApply = new ZenButton("Apply CPU Settings", primary: true, () => Theme.AccentCyan) { Margin = new Padding(0, 0, 8, 0) };
         var btnReset = new ZenButton("Reset Mode Defaults");
         btnApply.Click += (_, _) => EmitApply();
         btnReset.Click += (_, _) =>

@@ -68,7 +68,7 @@ public sealed class FanCurvePanel : UserControl
                 _editingProfile.ApplyCustomCurves = _chkApplyCustomCurves.Checked;
         };
 
-        _chkLinkDualFans = UiFactory.DarkCheckBox("Link Fan 1 & Fan 2 curves", Theme.TextSecondary);
+        _chkLinkDualFans = UiFactory.DarkCheckBox("Link Fan 1 & Fan 2 curves", ThemeRole.TextSecondary);
         _chkLinkDualFans.Checked = true;
         _chkLinkDualFans.CheckedChanged += (_, _) =>
         {
@@ -93,8 +93,8 @@ public sealed class FanCurvePanel : UserControl
             Margin = new Padding(0, 0, 0, 10)
         };
 
-        _btnFan1Tab = new ZenButton("Fan 1 (CPU)", primary: true, Theme.AccentCyan);
-        _btnFan2Tab = new ZenButton("Fan 2 (Aux)", primary: false, Theme.AccentViolet);
+        _btnFan1Tab = new ZenButton("Fan 1 (CPU)", primary: true, () => Theme.AccentCyan);
+        _btnFan2Tab = new ZenButton("Fan 2 (Aux)", primary: false, () => Theme.AccentViolet);
         _btnFan1Tab.Click += (_, _) => SelectFanTab(FanChannel.PrimaryCpu);
         _btnFan2Tab.Click += (_, _) => SelectFanTab(FanChannel.SecondaryAux);
 
@@ -103,7 +103,7 @@ public sealed class FanCurvePanel : UserControl
         var btnBalanced = new ZenButton("Balanced");
         var btnCool = new ZenButton("Cool");
         var btnMax = new ZenButton("Max");
-        var btnApply = new ZenButton("Apply Curves", primary: true, Theme.AccentEmerald);
+        var btnApply = new ZenButton("Apply Curves", primary: true, () => Theme.AccentEmerald);
 
         btnStock.Click += (_, _) => ReadStockCurveRequested?.Invoke(this, _selectedFan);
         btnWhisper.Click += (_, _) => ApplyPresetCurve(FanCurve.CreateWhisperDefault());
@@ -191,10 +191,8 @@ public sealed class FanCurvePanel : UserControl
     {
         _selectedFan = channel;
         bool isCpu = channel == FanChannel.PrimaryCpu;
-        _btnFan1Tab.BackColor = isCpu ? Color.FromArgb(24, 65, 90) : Theme.BgCardHover;
-        _btnFan1Tab.FlatAppearance.BorderColor = isCpu ? Theme.AccentCyan : Theme.Border;
-        _btnFan2Tab.BackColor = !isCpu ? Color.FromArgb(52, 40, 88) : Theme.BgCardHover;
-        _btnFan2Tab.FlatAppearance.BorderColor = !isCpu ? Theme.AccentViolet : Theme.Border;
+        _btnFan1Tab.SetHighlight(isCpu, () => Theme.AccentCyan);
+        _btnFan2Tab.SetHighlight(!isCpu, () => Theme.AccentViolet);
         RefreshCanvas();
     }
 
@@ -210,7 +208,7 @@ public sealed class FanCurvePanel : UserControl
     private void RefreshCanvas()
     {
         bool isCpu = _selectedFan == FanChannel.PrimaryCpu;
-        _canvas.LineColor = isCpu ? Theme.AccentCyan : Theme.AccentViolet;
+        _canvas.IsSecondaryFan = !isCpu;
         _canvas.CurveTitle = isCpu ? "Fan 1 (CPU Vapor-Chamber Primary)" : "Fan 2 (Secondary Aux Fan)";
         _canvas.Curve = isCpu ? _editingProfile.PrimaryFanCurve : _editingProfile.SecondaryFanCurve;
     }

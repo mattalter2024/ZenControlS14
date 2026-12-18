@@ -66,11 +66,22 @@ public sealed class SmartModeFallbackConfig
 }
 
 /// <summary>
+/// UI color theme preference persisted in config.json.
+/// </summary>
+public enum AppThemeMode
+{
+    Light = 0,
+    Dark = 1,
+    System = 2
+}
+
+/// <summary>
 /// Full persisted configuration for ZenControl S14.
 /// </summary>
 public sealed class AppConfig
 {
     public ThermalMode ActiveMode { get; set; } = ThermalMode.Standard;
+    public AppThemeMode ThemeMode { get; set; } = AppThemeMode.Light;
 
     // AC / Battery automatic switching
     public bool AutoSwitchOnPowerChange { get; set; } = true;

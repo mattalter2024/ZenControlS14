@@ -6,15 +6,15 @@ using ZenControlS14.Core.Models;
 namespace ZenControlS14.App.UI.Controls;
 
 /// <summary>
-/// Interactive GDI+ 8-point fan curve editor with live CPU temperature crosshair,
-/// monotonic safety enforcement, optional firmware floor overlay, and smooth drag handles.
+/// Interactive GDI+ 8-point fan curve editor with crisp Light &amp; Dark theme rendering,
+/// live CPU temperature crosshair, monotonic safety enforcement, and optional firmware floor overlay.
 /// </summary>
-public sealed class FanCurveCanvas : Control
+public sealed class FanCurveCanvas : Control, IThemable
 {
-    private const int PadLeft = 46;
-    private const int PadRight = 18;
-    private const int PadTop = 18;
-    private const int PadBottom = 34;
+    private const int PadLeft = 52;
+    private const int PadRight = 22;
+    private const int PadTop = 22;
+    private const int PadBottom = 38;
 
     private FanCurve _curve = FanCurve.CreateBalancedDefault();
     private FanCurve? _floorCurve;
@@ -22,7 +22,7 @@ public sealed class FanCurveCanvas : Control
     private int _dragIndex = -1;
     private int _hoverIndex = -1;
 
-    public Color LineColor { get; set; } = Theme.AccentCyan;
+    public bool IsSecondaryFan { get; set; }
     public string CurveTitle { get; set; } = "Primary Fan";
 
     public event EventHandler<FanCurve>? CurveChanged;
@@ -62,8 +62,16 @@ public sealed class FanCurveCanvas : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
         BackColor = Theme.BgInput;
         Cursor = Cursors.Cross;
-        MinimumSize = new Size(340, 220);
+        MinimumSize = new Size(360, 240);
     }
+
+    public void ApplyTheme()
+    {
+        BackColor = Theme.BgInput;
+        Invalidate();
+    }
+
+    private Color ActiveLineColor => IsSecondaryFan ? Theme.AccentViolet : Theme.AccentCyan;
 
     private RectangleF PlotRect => new(
         PadLeft,
@@ -97,7 +105,7 @@ public sealed class FanCurveCanvas : Control
             var sp = ToScreen(pt.TemperatureC, pt.DutyPercent);
             float dx = mouse.X - sp.X;
             float dy = mouse.Y - sp.Y;
-            if (dx * dx + dy * dy <= 144) // 12px radius
+            if (dx * dx + dy * dy <= 169) // 13px hit radius
                 return i;
         }
         return -1;
@@ -167,8 +175,10 @@ public sealed class FanCurveCanvas : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-        // Outer frame
-        var frame = new Rectangle(0, 0, Width - 1, Height - 1);
+        using var clear = new SolidBrush(Parent?.BackColor ?? Theme.BgCard);
+        g.FillRectangle(clear, ClientRectangle);
+
+        var frame = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
         using var framePath = Theme.CreateRoundedRect(frame, 8);
         using var bgBrush = new SolidBrush(Theme.BgInput);
         using var borderPen = new Pen(Theme.Border, 1f);
@@ -176,34 +186,35 @@ public sealed class FanCurveCanvas : Control
         g.DrawPath(borderPen, framePath);
 
         var plot = PlotRect;
+        Color lineColor = ActiveLineColor;
 
-        // Gridlines (Duty: 0..100% step 20%, Temp: 30..100°C step 10°C)
-        using var gridPen = new Pen(Color.FromArgb(30, 36, 46), 1f);
-        using var axisBrush = new SolidBrush(Theme.TextMuted);
+        // Gridlines & crisp axis labels
+        using var gridPen = new Pen(Theme.GridLine, 1f);
+        using var axisBrush = new SolidBrush(Theme.TextSecondary);
 
         for (int duty = 0; duty <= 100; duty += 20)
         {
             float y = ToScreen(FanCurve.MinTempC, duty).Y;
             g.DrawLine(gridPen, plot.Left, y, plot.Right, y);
-            g.DrawString($"{duty}%", Theme.FontSmall, axisBrush, new PointF(6, y - 7));
+            g.DrawString($"{duty}%", Theme.FontSmall, axisBrush, new PointF(6, y - 8));
         }
 
         for (int temp = 30; temp <= 100; temp += 10)
         {
             float x = ToScreen(temp, 0).X;
             g.DrawLine(gridPen, x, plot.Top, x, plot.Bottom);
-            g.DrawString($"{temp}°", Theme.FontSmall, axisBrush, new PointF(x - 11, plot.Bottom + 8));
+            g.DrawString($"{temp}°C", Theme.FontSmall, axisBrush, new PointF(x - 16, plot.Bottom + 8));
         }
 
         // Optional firmware floor dashed overlay
         if (_floorCurve is not null)
         {
             var floorPts = _floorCurve.Points.Select(p => ToScreen(p.TemperatureC, p.DutyPercent)).ToArray();
-            using var floorPen = new Pen(Color.FromArgb(110, Theme.AccentAmber), 1.4f) { DashStyle = DashStyle.Dash };
+            using var floorPen = new Pen(Color.FromArgb(145, Theme.AccentAmber), 1.6f) { DashStyle = DashStyle.Dash };
             g.DrawLines(floorPen, floorPts);
         }
 
-        // Curve polygon fill & main line
+        // Curve gradient fill & main line
         var screenPts = _curve.Points.Select(p => ToScreen(p.TemperatureC, p.DutyPercent)).ToArray();
         var poly = new PointF[screenPts.Length + 2];
         poly[0] = new PointF(screenPts[0].X, plot.Bottom);
@@ -213,13 +224,13 @@ public sealed class FanCurveCanvas : Control
         using (var fillBrush = new LinearGradientBrush(
             new PointF(0, plot.Top),
             new PointF(0, plot.Bottom),
-            Color.FromArgb(72, LineColor),
-            Color.FromArgb(4, LineColor)))
+            Color.FromArgb(Theme.IsDark ? 72 : 55, lineColor),
+            Color.FromArgb(4, lineColor)))
         {
             g.FillPolygon(fillBrush, poly);
         }
 
-        using (var linePen = new Pen(LineColor, 2.4f))
+        using (var linePen = new Pen(lineColor, 2.6f))
         {
             g.DrawLines(linePen, screenPts);
         }
@@ -231,35 +242,35 @@ public sealed class FanCurveCanvas : Control
             double duty = _curve.EvaluateDuty(t);
             var lp = ToScreen(t, duty);
 
-            using var crossPen = new Pen(Color.FromArgb(130, Theme.AccentAmber), 1.2f) { DashStyle = DashStyle.Dot };
+            using var crossPen = new Pen(Color.FromArgb(170, Theme.AccentAmber), 1.4f) { DashStyle = DashStyle.Dot };
             g.DrawLine(crossPen, lp.X, plot.Top, lp.X, plot.Bottom);
 
             using var glow = new SolidBrush(Color.FromArgb(80, Theme.AccentAmber));
             using var core = new SolidBrush(Theme.AccentAmber);
-            g.FillEllipse(glow, lp.X - 8, lp.Y - 8, 16, 16);
-            g.FillEllipse(core, lp.X - 4, lp.Y - 4, 8, 8);
+            g.FillEllipse(glow, lp.X - 9, lp.Y - 9, 18, 18);
+            g.FillEllipse(core, lp.X - 4.5f, lp.Y - 4.5f, 9, 9);
         }
 
         // Draggable control nodes
         for (int i = 0; i < screenPts.Length; i++)
         {
             bool active = i == _dragIndex || i == _hoverIndex;
-            float r = active ? 6.5f : 5.0f;
+            float r = active ? 7f : 5.5f;
             var sp = screenPts[i];
 
             if (active)
             {
-                using var halo = new SolidBrush(Color.FromArgb(75, LineColor));
-                g.FillEllipse(halo, sp.X - 11, sp.Y - 11, 22, 22);
+                using var halo = new SolidBrush(Color.FromArgb(75, lineColor));
+                g.FillEllipse(halo, sp.X - 12, sp.Y - 12, 24, 24);
             }
 
-            using var dotBg = new SolidBrush(Theme.BgWindow);
-            using var dotPen = new Pen(active ? Color.White : LineColor, 2.2f);
+            using var dotBg = new SolidBrush(Theme.BgCard);
+            using var dotPen = new Pen(active ? Theme.TextPrimary : lineColor, 2.4f);
             g.FillEllipse(dotBg, sp.X - r, sp.Y - r, r * 2, r * 2);
             g.DrawEllipse(dotPen, sp.X - r, sp.Y - r, r * 2, r * 2);
         }
 
-        // Floating tooltip for hovered or dragged node
+        // Floating tooltip
         int tipIdx = _dragIndex >= 0 ? _dragIndex : _hoverIndex;
         if (tipIdx >= 0)
         {
@@ -267,12 +278,12 @@ public sealed class FanCurveCanvas : Control
             var sp = screenPts[tipIdx];
             string tip = $"{pt.TemperatureC}°C → {pt.DutyPercent}%";
             var sz = g.MeasureString(tip, Theme.FontSmall);
-            float tx = Math.Clamp(sp.X - sz.Width / 2f, plot.Left + 4, plot.Right - sz.Width - 10);
-            float ty = Math.Max(plot.Top + 2, sp.Y - sz.Height - 16);
-            var tipRect = new Rectangle((int)tx - 5, (int)ty - 2, (int)sz.Width + 10, (int)sz.Height + 4);
+            float tx = Math.Clamp(sp.X - sz.Width / 2f, plot.Left + 4, plot.Right - sz.Width - 12);
+            float ty = Math.Max(plot.Top + 4, sp.Y - sz.Height - 18);
+            var tipRect = new Rectangle((int)tx - 6, (int)ty - 3, (int)sz.Width + 12, (int)sz.Height + 6);
             using var tipPath = Theme.CreateRoundedRect(tipRect, 5);
-            using var tipBg = new SolidBrush(Color.FromArgb(230, 18, 22, 30));
-            using var tipBorder = new Pen(LineColor, 1f);
+            using var tipBg = new SolidBrush(Theme.TooltipBg);
+            using var tipBorder = new Pen(lineColor, 1.2f);
             using var tipText = new SolidBrush(Theme.TextPrimary);
             g.FillPath(tipBg, tipPath);
             g.DrawPath(tipBorder, tipPath);
@@ -280,7 +291,7 @@ public sealed class FanCurveCanvas : Control
         }
 
         // Top-left title badge
-        using var titleBrush = new SolidBrush(Theme.TextSecondary);
-        g.DrawString(CurveTitle, Theme.FontSmall, titleBrush, new PointF(plot.Left + 6, plot.Top + 2));
+        using var titleBrush = new SolidBrush(Theme.TextPrimary);
+        g.DrawString(CurveTitle, Theme.FontSubheading, titleBrush, new PointF(plot.Left + 8, plot.Top + 2));
     }
 }

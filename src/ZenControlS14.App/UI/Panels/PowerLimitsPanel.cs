@@ -46,7 +46,7 @@ public sealed class PowerLimitsPanel : UserControl
 
         _titleLabel = UiFactory.Heading("ASUS Firmware CPU Wattage Limits — Standard Profile");
         _statusLabel = UiFactory.Description("Probing ASUS ACPI endpoints 0x001200A3 (SPL / PL1) and 0x001200A0 (sPPT / PL2)...");
-        _chkApplyAcpiLimits = UiFactory.DarkCheckBox("Override ASUS ACPI PL1 / PL2 wattage limits on this profile", Theme.AccentAmber);
+        _chkApplyAcpiLimits = UiFactory.DarkCheckBox("Override ASUS ACPI PL1 / PL2 wattage limits on this profile", ThemeRole.AccentAmber);
 
         _presetsFlow = new FlowLayoutPanel
         {
@@ -87,7 +87,7 @@ public sealed class PowerLimitsPanel : UserControl
 
         _chkApplyAcpiLimits.CheckedChanged += (_, _) => UpdateEnabledState();
 
-        _btnApply = new ZenButton("Apply Power Limits", primary: true, Theme.AccentAmber)
+        _btnApply = new ZenButton("Apply Power Limits", primary: true, () => Theme.AccentAmber)
         {
             Margin = new Padding(0, 8, 0, 0)
         };

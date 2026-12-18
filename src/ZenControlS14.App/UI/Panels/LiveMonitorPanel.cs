@@ -104,6 +104,7 @@ public sealed class LiveMonitorPanel : UserControl
                 Font = Theme.FontBody,
                 ForeColor = Theme.TextSecondary,
                 BackColor = Theme.BgCard,
+                Tag = ThemeRole.TextSecondary,
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleLeft
             };
@@ -111,9 +112,10 @@ public sealed class LiveMonitorPanel : UserControl
             var vLbl = new Label
             {
                 Text = "--",
-                Font = new Font("Consolas", 9.8f, FontStyle.Bold),
+                Font = new Font("Consolas", 10f, FontStyle.Bold),
                 ForeColor = Theme.TextPrimary,
                 BackColor = Theme.BgCard,
+                Tag = ThemeRole.TextPrimary,
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleRight
             };

@@ -1,9 +1,11 @@
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace ZenControlS14.App.Native;
 
 /// <summary>
-/// Enables native Windows 11 dark titlebar and rounded window corners via DWM.
+/// Controls Windows 11 native titlebar Light/Dark mode and rounded corners via DWM,
+/// and detects the current Windows AppsUseLightTheme preference.
 /// </summary>
 public static class DarkTitleBar
 {
@@ -14,11 +16,11 @@ public static class DarkTitleBar
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    public static void Apply(IntPtr handle)
+    public static void Apply(IntPtr handle, bool isDark)
     {
         try
         {
-            int dark = 1;
+            int dark = isDark ? 1 : 0;
             DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
 
             int round = DWMWCP_ROUND;
@@ -28,5 +30,17 @@ public static class DarkTitleBar
         {
             // Non-Windows 11 fallback
         }
+    }
+
+    public static bool IsWindowsDarkMode()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (key?.GetValue("AppsUseLightTheme") is int val)
+                return val == 0;
+        }
+        catch { }
+        return false;
     }
 }
