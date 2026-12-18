@@ -556,6 +556,7 @@ public sealed class ZenButton : Button, IThemable
             FlatAppearance.MouseOverBackColor = Theme.SecondaryButtonHoverBg;
             FlatAppearance.MouseDownBackColor = Theme.BgCard;
         }
+        Invalidate();
     }
 }
 

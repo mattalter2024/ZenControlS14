@@ -82,8 +82,25 @@ public sealed class WindowsPowerService : IWindowsPowerController
     [DllImport("powrprof.dll", EntryPoint = "PowerGetEffectiveOverlayScheme")]
     private static extern uint PowerGetEffectiveOverlayScheme(out Guid effectiveOverlayGuid);
 
+    [DllImport("powrprof.dll", EntryPoint = "PowerGetActualOverlayScheme")]
+    private static extern uint PowerGetActualOverlayScheme(out Guid actualOverlayGuid);
+
     [DllImport("powrprof.dll", EntryPoint = "PowerSetActiveOverlayScheme")]
-    private static extern uint PowerSetActiveOverlayScheme(Guid overlaySchemeGuid);
+    private static extern uint PowerSetActiveOverlayScheme(ref Guid overlaySchemeGuid);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SYSTEM_POWER_STATUS
+    {
+        public byte ACLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public int BatteryLifeTime;
+        public int BatteryFullLifeTime;
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr LocalFree(IntPtr hMem);
@@ -141,11 +158,22 @@ public sealed class WindowsPowerService : IWindowsPowerController
     {
         try
         {
-            object? val = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "EnergySaverState", null);
-            if (val is int i) return i == 1;
+            if (GetSystemPowerStatus(out var sps))
+                return sps.SystemStatusFlag == 1;
         }
         catch { }
         return false;
+    }
+
+    public static string NormalizeOverlayGuid(Guid guid)
+    {
+        string s = guid.ToString().ToLowerInvariant();
+        if (s == Ux5406AaHardwareSpecs.WinPowerModeEfficiency)
+            return Ux5406AaHardwareSpecs.WinPowerModeEfficiency;
+        if (s == Ux5406AaHardwareSpecs.WinPowerModePerformance)
+            return Ux5406AaHardwareSpecs.WinPowerModePerformance;
+        // Both Guid.Empty (00000000-...) and Balanced personality (381b4222-...) represent Balanced overlay
+        return Ux5406AaHardwareSpecs.WinPowerModeBalanced;
     }
 
     public IReadOnlyList<PowerPlanInfo> GetAvailablePowerPlans()
@@ -218,14 +246,16 @@ public sealed class WindowsPowerService : IWindowsPowerController
             if (GetActiveSchemeGuid() != GuidPlanBalanced)
                 PowerSetActiveScheme(IntPtr.Zero, GuidPlanBalanced);
 
-            if (IsEnergySaverActive())
-                return (false, "Windows Energy Saver is currently active and overrides the Power Mode slider.");
-
-            uint status = PowerSetActiveOverlayScheme(target);
+            uint status = PowerSetActiveOverlayScheme(ref target);
             string label = FormatPowerModeLabel(overlayGuid);
-            return status == 0
-                ? (true, $"Windows Power Mode set to {label}")
-                : (false, $"Windows Power Mode returned code {status}");
+
+            if (status == 0)
+            {
+                string saverNote = IsEnergySaverActive() ? " (note: Windows Energy Saver is currently active)" : "";
+                return (true, $"Windows Power Mode set to {label}{saverNote}");
+            }
+
+            return (false, $"Windows Power Mode returned code {status}");
         }
         catch (Exception ex)
         {
@@ -261,12 +291,11 @@ public sealed class WindowsPowerService : IWindowsPowerController
         {
             try
             {
-                if (!IsEnergySaverActive())
-                    PowerSetActiveOverlayScheme(overlayGuid);
+                PowerSetActiveOverlayScheme(ref overlayGuid);
             }
             catch
             {
-                // Older Windows builds or Battery Saver active
+                // Older Windows builds
             }
         }
 
@@ -311,8 +340,11 @@ public sealed class WindowsPowerService : IWindowsPowerController
     {
         try
         {
-            if (PowerGetEffectiveOverlayScheme(out Guid guid) == 0)
-                return guid.ToString();
+            // Prefer Effective overlay (live active mode), fall back to Actual overlay
+            if (PowerGetEffectiveOverlayScheme(out Guid eff) == 0)
+                return NormalizeOverlayGuid(eff);
+            if (PowerGetActualOverlayScheme(out Guid actual) == 0)
+                return NormalizeOverlayGuid(actual);
         }
         catch { }
         return Ux5406AaHardwareSpecs.WinPowerModeBalanced;

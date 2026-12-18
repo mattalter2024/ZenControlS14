@@ -231,18 +231,38 @@ public sealed class PowerLimitsPanel : UserControl
             btn.SetHighlight(guid.Equals(activeOverlayGuid, StringComparison.OrdinalIgnoreCase), accent);
         }
 
+        if (_cmbPowerPlan.DroppedDown)
+            return;
+
         _suppress = true;
         try
         {
+            bool plansChanged = _powerPlans.Count != plans.Count;
+            if (!plansChanged)
+            {
+                for (int i = 0; i < plans.Count; i++)
+                {
+                    if (_powerPlans[i].Guid != plans[i].Guid || _powerPlans[i].Name != plans[i].Name)
+                    {
+                        plansChanged = true;
+                        break;
+                    }
+                }
+            }
+
             _powerPlans = plans;
-            _cmbPowerPlan.Items.Clear();
+            if (plansChanged || _cmbPowerPlan.Items.Count == 0)
+            {
+                _cmbPowerPlan.Items.Clear();
+                for (int i = 0; i < plans.Count; i++)
+                    _cmbPowerPlan.Items.Add(plans[i].Name);
+            }
+
             int activeIdx = 0;
             for (int i = 0; i < plans.Count; i++)
-            {
-                _cmbPowerPlan.Items.Add(plans[i].Name);
                 if (plans[i].IsActive) activeIdx = i;
-            }
-            if (_cmbPowerPlan.Items.Count > 0)
+
+            if (_cmbPowerPlan.Items.Count > 0 && _cmbPowerPlan.SelectedIndex != activeIdx)
                 _cmbPowerPlan.SelectedIndex = activeIdx;
 
             string activePlanName = plans.FirstOrDefault(p => p.IsActive)?.Name ?? "Balanced";

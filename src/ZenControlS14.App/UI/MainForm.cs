@@ -567,17 +567,26 @@ public sealed class MainForm : Form
         _telemetryTimer.Start();
     }
 
-    private void RefreshWindowsPowerUi()
+    private string? _lastSyncedOverlayGuid;
+    private Guid? _lastSyncedPlanGuid;
+
+    private void RefreshWindowsPowerUi(string? expectedOverlayOverride = null)
     {
-        string activeOverlay = _powerService.GetActivePowerModeGuid();
+        string activeOverlay = expectedOverlayOverride ?? _powerService.GetActivePowerModeGuid();
         string label = WindowsPowerService.FormatPowerModeLabel(activeOverlay);
         var plans = _powerService.GetAvailablePowerPlans();
+        Guid activePlanGuid = plans.FirstOrDefault(p => p.IsActive)?.Guid ?? Guid.Empty;
+
+        _lastSyncedOverlayGuid = activeOverlay;
+        _lastSyncedPlanGuid = activePlanGuid;
 
         _dashboardPanel.UpdateWindowsPowerState(activeOverlay, plans, label);
         _powerLimitsPanel.UpdateWindowsPowerState(activeOverlay, plans, label);
 
         foreach (var (guid, item) in _trayWinPowerItems)
             item.Checked = guid.Equals(activeOverlay, StringComparison.OrdinalIgnoreCase);
+
+        UpdateHeaderModeBadge(label);
     }
 
     private void ApplyWindowsPowerMode(string overlayGuid)
@@ -590,9 +599,22 @@ public sealed class MainForm : Form
             _configStore.Save(_config);
             _cpuPanel.LoadState(_config.ActiveMode, cpuProfile);
         }
-        RefreshWindowsPowerUi();
+
+        // Reflect immediately, then verify from Windows after a brief 150ms settle
+        RefreshWindowsPowerUi(ok ? overlayGuid : null);
         _dashboardPanel.SetStatusBanner(detail, ok ? Theme.AccentCyan : Theme.AccentAmber,
             showFanDiagnosticsButton: _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsSimulated);
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(150);
+            if (!IsDisposed && IsHandleCreated)
+                BeginInvoke(async () =>
+                {
+                    RefreshWindowsPowerUi();
+                    await PollTelemetryAsync();
+                });
+        });
     }
 
     private void ApplyWindowsPowerPlan(Guid schemeGuid)
@@ -601,6 +623,7 @@ public sealed class MainForm : Form
         RefreshWindowsPowerUi();
         _dashboardPanel.SetStatusBanner(detail, ok ? Theme.AccentCyan : Theme.AccentAmber,
             showFanDiagnosticsButton: _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsSimulated);
+        _ = PollTelemetryAsync();
     }
 
     private void RefreshSubPanelsForActiveMode()
@@ -727,6 +750,32 @@ public sealed class MainForm : Form
     {
         var snap = await Task.Run(() => _telemetryService.Capture());
 
+        // Live two-way sync: detect Windows Power Mode / Plan changes made outside the app (Windows Settings, Taskbar, etc.)
+        if (!_applyingProfile)
+        {
+            string liveOverlay = _powerService.GetActivePowerModeGuid();
+            Guid livePlan = _powerService.GetActivePowerPlan().Guid;
+            if (!string.Equals(liveOverlay, _lastSyncedOverlayGuid, StringComparison.OrdinalIgnoreCase) ||
+                livePlan != _lastSyncedPlanGuid)
+            {
+                RefreshWindowsPowerUi(liveOverlay);
+            }
+
+            // Detect external ASUS firmware thermal mode switches (e.g. Fn+F shortcut or MyASUS)
+            if (!_acpi.IsSimulated)
+            {
+                var hwMode = await Task.Run(() => _acpi.GetThermalMode());
+                if (hwMode.HasValue && hwMode.Value != _config.ActiveMode)
+                {
+                    _config.ActiveMode = hwMode.Value;
+                    _smartFan.SyncExternalMode(hwMode.Value);
+                    _dashboardPanel.SetActiveMode(hwMode.Value);
+                    RefreshSubPanelsForActiveMode();
+                    UpdateModeAndTrayChrome();
+                }
+            }
+        }
+
         _dashboardPanel.UpdateTelemetry(snap);
         _dashboardPanel.UpdateCoolingAdvice(BatteryCoolingAdvisor.Evaluate(snap, _config));
         _monitorPanel.UpdateTelemetry(snap);
@@ -759,9 +808,13 @@ public sealed class MainForm : Form
 
     private void OnSystemPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode == PowerModes.StatusChange && _config.AutoSwitchOnPowerChange && !IsDisposed)
+        if (e.Mode == PowerModes.StatusChange && !IsDisposed)
         {
-            BeginInvoke(async () => await PollTelemetryAsync());
+            BeginInvoke(async () =>
+            {
+                RefreshWindowsPowerUi();
+                await PollTelemetryAsync();
+            });
         }
         else if (e.Mode == PowerModes.Resume && !IsDisposed)
         {
@@ -769,12 +822,24 @@ public sealed class MainForm : Form
         }
     }
 
-    private void UpdateModeAndTrayChrome()
+    private void UpdateHeaderModeBadge(string? winPowerLabel = null)
     {
         var spec = Ux5406AaHardwareSpecs.Modes[_config.ActiveMode];
-        _headerModeBadge.Text = spec.Name;
+        string winLabel = winPowerLabel ?? WindowsPowerService.FormatPowerModeLabel(_lastSyncedOverlayGuid ?? _powerService.GetActivePowerModeGuid());
+        string shortWin = winLabel switch
+        {
+            "Best Power Efficiency" => "Efficiency",
+            "Best Performance" => "Performance",
+            _ => "Balanced"
+        };
+        _headerModeBadge.Text = $"{spec.Name} · {shortWin}";
         _headerModeBadge.ForeColor = Theme.AccentForMode(_config.ActiveMode);
         _headerModeBadge.BackColor = Theme.BgCard;
+    }
+
+    private void UpdateModeAndTrayChrome()
+    {
+        UpdateHeaderModeBadge();
 
         foreach (var (m, item) in _trayModeItems)
             item.Checked = m == _config.ActiveMode;
