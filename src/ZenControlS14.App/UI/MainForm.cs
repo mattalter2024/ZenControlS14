@@ -235,6 +235,9 @@ public sealed class MainForm : Form
         _dashboardPanel.WindowsPowerPlanSelected += (_, planGuid) => ApplyWindowsPowerPlan(planGuid);
         _dashboardPanel.BatteryLimitSelected += (_, pct) => ApplyBatteryLimit(pct);
         _dashboardPanel.OpenDiagnosticsRequested += (_, _) => _tabBar.SelectTab("diagnostics", raiseEvent: true);
+        _dashboardPanel.ApplyCoolBatteryPresetRequested += async (_, _) => await ApplyCoolBatteryPresetAsync();
+        _dashboardPanel.ArmAutoWhisperRequested += (_, _) => ArmAutoWhisperOnUnplug();
+        _dashboardPanel.RestoreWhisperDefaultsRequested += async (_, _) => await RestoreStockWhisperAsync();
 
         _fanCurvePanel.FanCurvesApplyRequested += async (_, fanProfile) =>
         {
@@ -663,11 +666,69 @@ public sealed class MainForm : Form
         }
     }
 
+    private async Task ApplyCoolBatteryPresetAsync()
+    {
+        var existingWhisper = _config.GetCpuProfile(ThermalMode.Whisper);
+        _config.CpuProfiles[ThermalMode.Whisper] = BatteryCoolingAdvisor.CreateCoolBatteryCpuPreset(existingWhisper);
+        _config.AutoSwitchOnPowerChange = true;
+        _config.BatteryPowerMode = ThermalMode.Whisper;
+        _configStore.Save(_config);
+        _automationPanel.LoadConfig(_config);
+
+        bool unplugged = _lastAcState == false;
+        if (unplugged || _config.ActiveMode == ThermalMode.Whisper)
+        {
+            await SwitchModeAsync(ThermalMode.Whisper, userInitiated: true);
+            _dashboardPanel.SetStatusBanner(
+                "Cool Battery Mode applied: Whisper + Best Power Efficiency + Boost Disabled + EPP 85 + 2.8 GHz cap + Auto-Whisper armed.",
+                Theme.AccentEmerald,
+                showFanDiagnosticsButton: _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsSimulated);
+        }
+        else
+        {
+            RefreshSubPanelsForActiveMode();
+            _dashboardPanel.SetStatusBanner(
+                "Whisper profile pre-tuned for cool battery use (Boost Disabled, EPP 85, 2.8 GHz cap) & Auto-Whisper armed for when you unplug.",
+                Theme.AccentEmerald,
+                showFanDiagnosticsButton: _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsSimulated);
+        }
+
+        await PollTelemetryAsync();
+    }
+
+    private void ArmAutoWhisperOnUnplug()
+    {
+        _config.AutoSwitchOnPowerChange = true;
+        _config.BatteryPowerMode = ThermalMode.Whisper;
+        _configStore.Save(_config);
+        _automationPanel.LoadConfig(_config);
+        _dashboardPanel.SetStatusBanner(
+            "Auto-Whisper armed: ZenControl S14 will automatically switch to Whisper mode whenever you unplug.",
+            Theme.AccentCyan,
+            showFanDiagnosticsButton: _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsSimulated);
+        _ = PollTelemetryAsync();
+    }
+
+    private async Task RestoreStockWhisperAsync()
+    {
+        _config.CpuProfiles[ThermalMode.Whisper] = CpuSettings.CreateDefaultFor(ThermalMode.Whisper);
+        _configStore.Save(_config);
+        RefreshSubPanelsForActiveMode();
+        if (_config.ActiveMode == ThermalMode.Whisper)
+            await SwitchModeAsync(ThermalMode.Whisper, userInitiated: true);
+        _dashboardPanel.SetStatusBanner(
+            "Restored Whisper profile to stock ZenControl S14 defaults.",
+            Theme.AccentCyan,
+            showFanDiagnosticsButton: _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsSimulated);
+        await PollTelemetryAsync();
+    }
+
     private async Task PollTelemetryAsync()
     {
         var snap = await Task.Run(() => _telemetryService.Capture());
 
         _dashboardPanel.UpdateTelemetry(snap);
+        _dashboardPanel.UpdateCoolingAdvice(BatteryCoolingAdvisor.Evaluate(snap, _config));
         _monitorPanel.UpdateTelemetry(snap);
         _fanCurvePanel.UpdateLiveTemperature(snap.CpuTempC);
 

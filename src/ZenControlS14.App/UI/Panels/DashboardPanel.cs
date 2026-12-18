@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Text;
 using System.Windows.Forms;
 using ZenControlS14.App.UI.Controls;
 using ZenControlS14.Core.Models;
@@ -8,7 +9,7 @@ namespace ZenControlS14.App.UI.Panels;
 
 /// <summary>
 /// Overview tab: spacious 2x2 ASUS Thermal Mode selector, direct Windows Power Mode &amp; Plan switcher,
-/// 2x2 live telemetry tiles, and Battery Health Charge Cap.
+/// 2x2 live telemetry tiles, Unplugged Cooling Advisor, and Battery Health Charge Cap.
 /// </summary>
 public sealed class DashboardPanel : UserControl
 {
@@ -20,6 +21,16 @@ public sealed class DashboardPanel : UserControl
     private readonly MetricTile _fanTile;
     private readonly MetricTile _cpuTile;
     private readonly MetricTile _powerTile;
+
+    // Unplugged Cooling Advisor card controls
+    private readonly Label _coolingBadgeLabel;
+    private readonly Label _coolingSummaryLabel;
+    private readonly Label _coolingTipsLabel;
+    private readonly ZenButton _btnApplyCoolBattery;
+    private readonly ZenButton _btnArmAutoWhisper;
+    private readonly ZenButton _btnRestoreWhisper;
+    private string _lastAdviceSignature = string.Empty;
+
     private readonly Dictionary<int, ZenButton> _batteryLimitButtons = new();
     private readonly Label _batteryStatusLabel;
     private readonly Label _statusBanner;
@@ -33,6 +44,9 @@ public sealed class DashboardPanel : UserControl
     public event EventHandler<Guid>? WindowsPowerPlanSelected;
     public event EventHandler<int>? BatteryLimitSelected;
     public event EventHandler? OpenDiagnosticsRequested;
+    public event EventHandler? ApplyCoolBatteryPresetRequested;
+    public event EventHandler? ArmAutoWhisperRequested;
+    public event EventHandler? RestoreWhisperDefaultsRequested;
 
     public DashboardPanel()
     {
@@ -136,7 +150,6 @@ public sealed class DashboardPanel : UserControl
         _powerPlanStatusLabel = UiFactory.Description("Applies Windows 11 Power Mode overlays and active Power Plan immediately.");
         powerStack.Controls.Add(_powerPlanStatusLabel, 0, 1);
 
-        // 3 equal-width instant Windows Power Mode buttons
         var winModeGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -172,7 +185,6 @@ public sealed class DashboardPanel : UserControl
         }
         powerStack.Controls.Add(winModeGrid, 0, 2);
 
-        // Active Windows Power Plan dropdown row
         var planRow = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -260,8 +272,95 @@ public sealed class DashboardPanel : UserControl
         tileGrid.Controls.Add(_powerTile, 1, 1);
         layout.Controls.Add(tileGrid, 0, 6);
 
-        // 4) Battery Health Charge Cap
-        layout.Controls.Add(UiFactory.SectionCaption("Battery Care (ASUS 0x00120057)"), 0, 7);
+        // 4) Unplugged Cooling Advisor Card
+        layout.Controls.Add(UiFactory.SectionCaption("Unplugged Cooling Advisor"), 0, 7);
+
+        var coolingCard = new RoundedCardPanel();
+        var coolingStack = UiFactory.CreateCardStack(coolingCard);
+
+        var coolingHeaderRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Theme.BgCard,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        coolingHeaderRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        coolingHeaderRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        var coolingTitle = UiFactory.Heading("Stay Cool While Unplugged");
+        coolingTitle.Margin = new Padding(0, 2, 12, 0);
+
+        _coolingBadgeLabel = new Label
+        {
+            Text = "Analyzing battery thermals...",
+            Font = Theme.FontButtonBold,
+            ForeColor = Theme.AccentCyan,
+            BackColor = Theme.BgInput,
+            Padding = new Padding(10, 5, 10, 5),
+            AutoSize = true,
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(0)
+        };
+
+        coolingHeaderRow.Controls.Add(coolingTitle, 0, 0);
+        coolingHeaderRow.Controls.Add(_coolingBadgeLabel, 1, 0);
+        coolingStack.Controls.Add(coolingHeaderRow, 0, 0);
+
+        _coolingSummaryLabel = UiFactory.Description("Monitoring live temperature, wattage draw, and active power settings for battery cooling suggestions.");
+        coolingStack.Controls.Add(_coolingSummaryLabel, 0, 1);
+
+        _coolingTipsLabel = new WrappingLabel
+        {
+            Text = "• Waiting for live telemetry sample...",
+            Font = Theme.FontBody,
+            ForeColor = Theme.TextPrimary,
+            BackColor = Theme.BgCard,
+            Tag = ThemeRole.TextPrimary,
+            Margin = new Padding(0, 0, 0, 14)
+        };
+        coolingStack.Controls.Add(_coolingTipsLabel, 0, 2);
+
+        var coolingActions = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            BackColor = Theme.BgCard,
+            Margin = new Padding(0, 2, 0, 0)
+        };
+
+        _btnApplyCoolBattery = new ZenButton("Apply Cool Battery Mode", primary: true, () => Theme.AccentEmerald)
+        {
+            Margin = new Padding(0, 0, 10, 6)
+        };
+        _btnApplyCoolBattery.Click += (_, _) => ApplyCoolBatteryPresetRequested?.Invoke(this, EventArgs.Empty);
+
+        _btnArmAutoWhisper = new ZenButton("Arm Auto-Whisper on Unplug", primary: false, () => Theme.AccentCyan)
+        {
+            Margin = new Padding(0, 0, 10, 6)
+        };
+        _btnArmAutoWhisper.Click += (_, _) => ArmAutoWhisperRequested?.Invoke(this, EventArgs.Empty);
+
+        _btnRestoreWhisper = new ZenButton("Restore Stock Whisper")
+        {
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        _btnRestoreWhisper.Click += (_, _) => RestoreWhisperDefaultsRequested?.Invoke(this, EventArgs.Empty);
+
+        coolingActions.Controls.Add(_btnApplyCoolBattery);
+        coolingActions.Controls.Add(_btnArmAutoWhisper);
+        coolingActions.Controls.Add(_btnRestoreWhisper);
+        coolingStack.Controls.Add(coolingActions, 0, 3);
+
+        layout.Controls.Add(coolingCard, 0, 8);
+
+        // 5) Battery Health Charge Cap
+        layout.Controls.Add(UiFactory.SectionCaption("Battery Care (ASUS 0x00120057)"), 0, 9);
 
         var batteryCard = new RoundedCardPanel
         {
@@ -323,7 +422,7 @@ public sealed class DashboardPanel : UserControl
         batLayout.Controls.Add(btnFlow, 1, 0);
         batteryCard.Controls.Add(batLayout);
 
-        layout.Controls.Add(batteryCard, 0, 8);
+        layout.Controls.Add(batteryCard, 0, 10);
         Controls.Add(layout);
 
         HandleCreated += (_, _) =>
@@ -374,6 +473,49 @@ public sealed class DashboardPanel : UserControl
         {
             _suppressPlanEvent = false;
         }
+    }
+
+    public void UpdateCoolingAdvice(BatteryCoolingAdvice advice)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < advice.Tips.Count; i++)
+        {
+            var tip = advice.Tips[i];
+            string prefix = tip.Severity switch
+            {
+                CoolingAdviceSeverity.Hot => "▲",
+                CoolingAdviceSeverity.Warm => "•",
+                CoolingAdviceSeverity.Optimal => "✓",
+                _ => "›"
+            };
+            sb.Append(prefix).Append(' ').Append(tip.Title).Append(": ").Append(tip.Detail);
+            if (i < advice.Tips.Count - 1)
+                sb.Append("\n\n");
+        }
+
+        string tipsText = sb.ToString();
+        string sig = $"{advice.Level}|{advice.BadgeText}|{advice.Summary}|{advice.CanApplyCoolPreset}|{advice.NeedsAutoSwitchSetup}|{tipsText}";
+        if (sig == _lastAdviceSignature)
+            return;
+        _lastAdviceSignature = sig;
+
+        Color badgeAccent = advice.Level switch
+        {
+            CoolingAdviceSeverity.Hot => Theme.AccentCoral,
+            CoolingAdviceSeverity.Warm => Theme.AccentAmber,
+            CoolingAdviceSeverity.Optimal => Theme.AccentEmerald,
+            _ => Theme.AccentCyan
+        };
+
+        _coolingBadgeLabel.Text = advice.BadgeText;
+        _coolingBadgeLabel.ForeColor = badgeAccent;
+        _coolingBadgeLabel.BackColor = Theme.BgInput;
+        _coolingSummaryLabel.Text = advice.Summary;
+        _coolingTipsLabel.Text = tipsText;
+
+        _btnApplyCoolBattery.Text = advice.IsUnplugged ? "Apply Cool Battery Mode Now" : "Pre-Tune Cool Battery Mode";
+        _btnApplyCoolBattery.SetHighlight(advice.CanApplyCoolPreset, () => advice.Level == CoolingAdviceSeverity.Hot ? Theme.AccentAmber : Theme.AccentEmerald);
+        _btnArmAutoWhisper.Visible = advice.NeedsAutoSwitchSetup;
     }
 
     public void SetBatteryLimit(int percent, bool supported)
