@@ -1,0 +1,30 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.8.34330.188
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZenControlS14.Core", "src\ZenControlS14.Core\ZenControlS14.Core.csproj", "{8F3A1B2C-4D5E-4F6A-9B7C-1D2E3F4A5B6C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZenControlS14.App", "src\ZenControlS14.App\ZenControlS14.App.csproj", "{9A4B2C3D-5E6F-4A7B-8C8D-2E3F4A5B6C7D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZenControlS14.Core.Tests", "tests\ZenControlS14.Core.Tests\ZenControlS14.Core.Tests.csproj", "{7E2F0A1B-3C4D-4E5F-8A6B-0C1D2E3F4A5B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{8F3A1B2C-4D5E-4F6A-9B7C-1D2E3F4A5B6C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8F3A1B2C-4D5E-4F6A-9B7C-1D2E3F4A5B6C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8F3A1B2C-4D5E-4F6A-9B7C-1D2E3F4A5B6C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8F3A1B2C-4D5E-4F6A-9B7C-1D2E3F4A5B6C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9A4B2C3D-5E6F-4A7B-8C8D-2E3F4A5B6C7D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9A4B2C3D-5E6F-4A7B-8C8D-2E3F4A5B6C7D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9A4B2C3D-5E6F-4A7B-8C8D-2E3F4A5B6C7D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9A4B2C3D-5E6F-4A7B-8C8D-2E3F4A5B6C7D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7E2F0A1B-3C4D-4E5F-8A6B-0C1D2E3F4A5B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7E2F0A1B-3C4D-4E5F-8A6B-0C1D2E3F4A5B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7E2F0A1B-3C4D-4E5F-8A6B-0C1D2E3F4A5B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7E2F0A1B-3C4D-4E5F-8A6B-0C1D2E3F4A5B}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
