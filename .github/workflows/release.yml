@@ -1,0 +1,67 @@
+name: Build & Release Windows Executables
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Run unit tests
+        run: dotnet test tests/ZenControlS14.Core.Tests/ZenControlS14.Core.Tests.csproj -c Release
+
+      - name: Publish standalone & lite Windows x64 executables
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          echo "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+
+          dotnet publish src/ZenControlS14.App/ZenControlS14.App.csproj `
+            -c Release -r win-x64 -p:SelfContained=true `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+            -o release-out/standalone
+
+          dotnet publish src/ZenControlS14.App/ZenControlS14.App.csproj `
+            -c Release -r win-x64 -p:SelfContained=false `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
+            -o release-out/lite
+
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          Copy-Item release-out/standalone/ZenControlS14.exe "release-assets/ZenControlS14-$tag-win-x64-standalone.exe"
+          Copy-Item release-out/lite/ZenControlS14.exe "release-assets/ZenControlS14-$tag-win-x64-lite.exe"
+
+          Get-FileHash release-assets/*.exe -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Set-Content -Path release-assets/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG
+          gh release create $tag `
+            "release-assets/ZenControlS14-$tag-win-x64-standalone.exe" `
+            "release-assets/ZenControlS14-$tag-win-x64-lite.exe" `
+            "release-assets/SHA256SUMS.txt" `
+            --title "ZenControl S14 $tag — ASUS Zenbook S 14 (UX5406AA)" `
+            --notes "Automated Windows x64 build for ASUS Zenbook S 14 (UX5406AA).`n`n- **standalone.exe**: Zero prerequisites (bundles .NET 8 desktop runtime).`n- **lite.exe**: ~636 KB lightweight build (requires .NET 8 Desktop Runtime x64)."
