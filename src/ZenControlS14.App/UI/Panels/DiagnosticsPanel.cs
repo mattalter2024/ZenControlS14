@@ -8,10 +8,23 @@ using ZenControlS14.Core.Models;
 
 namespace ZenControlS14.App.UI.Panels;
 
+/// <summary>
+/// Diagnostics tab cleanly split into two sub-tabs:
+/// 1) Hardware Capabilities (System Identity + Probed UX5406AA Endpoint Matrix)
+/// 2) ACPI Endpoint Scanner (Quick/Full DSTS probe + Export .txt/.json)
+/// </summary>
 public sealed class DiagnosticsPanel : UserControl
 {
+    private readonly ZenTabBar _subTabs;
+    private readonly Panel _subHost;
+
+    // Sub-tab 1: Capabilities
+    private readonly Panel _capsPage;
     private readonly Label _identityLabel;
     private readonly ListView _capsList;
+
+    // Sub-tab 2: Endpoint Scanner
+    private readonly Panel _scannerPage;
     private readonly ListView _scanList;
     private readonly ProgressBar _progressBar;
     private readonly Label _scanStatusLabel;
@@ -28,7 +41,7 @@ public sealed class DiagnosticsPanel : UserControl
     {
         Dock = DockStyle.Fill;
         BackColor = Theme.BgWindow;
-        Padding = new Padding(20, 14, 20, 16);
+        Padding = new Padding(22, 12, 22, 18);
 
         var root = new TableLayoutPanel
         {
@@ -38,110 +51,96 @@ public sealed class DiagnosticsPanel : UserControl
             BackColor = Theme.BgWindow
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 225f));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        // Top Card: Hardware Identity & Probed Capability Matrix
-        var capCard = new RoundedCardPanel
+        // Sub-tab strip
+        _subTabs = new ZenTabBar
+        {
+            Dock = DockStyle.Top,
+            BackColor = Theme.BgWindow,
+            Padding = new Padding(0, 0, 0, 10)
+        };
+        _subTabs.AddTab("caps", "Hardware Capabilities");
+        _subTabs.AddTab("scanner", "ACPI Endpoint Scanner");
+        _subTabs.TabSelected += (_, key) => SwitchSubTab(key);
+
+        _subHost = new Panel { Dock = DockStyle.Fill, BackColor = Theme.BgWindow };
+
+        // --- Sub-tab 1: Hardware Capabilities ---
+        _capsPage = new RoundedCardPanel { Dock = DockStyle.Fill };
+        var capLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 0, 12)
+            ColumnCount = 1,
+            RowCount = 3,
+            BackColor = Theme.BgCard
         };
+        capLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        capLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        capLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        capLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        var capTitle = new Label
-        {
-            Text = "UX5406AA Hardware & ATKACPI Capability Matrix",
-            Font = Theme.FontHeading,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
-            AutoSize = true,
-            Location = new Point(14, 10)
-        };
-
-        _identityLabel = new Label
-        {
-            Text = "Model: Detecting...",
-            Font = Theme.FontSmall,
-            ForeColor = Theme.AccentCyan,
-            BackColor = Theme.BgCard,
-            AutoSize = true,
-            Location = new Point(14, 34)
-        };
+        capLayout.Controls.Add(UiFactory.Heading("UX5406AA Hardware Identity & Probed ATKACPI Matrix"), 0, 0);
+        _identityLabel = UiFactory.Description("Detecting system model, processor, and BIOS...", Theme.AccentCyan);
+        capLayout.Controls.Add(_identityLabel, 0, 1);
 
         _capsList = new ListView
         {
             View = View.Details,
             FullRowSelect = true,
-            GridLines = false,
             HeaderStyle = ColumnHeaderStyle.Nonclickable,
             BackColor = Theme.BgInput,
             ForeColor = Theme.TextPrimary,
             BorderStyle = BorderStyle.FixedSingle,
             Font = Theme.FontMono,
-            Location = new Point(14, 58),
-            Size = new Size(740, 142),
-            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
-        };
-        _capsList.Columns.Add("Capability", 280);
-        _capsList.Columns.Add("Endpoint", 130);
-        _capsList.Columns.Add("Status", 300);
-
-        capCard.Controls.AddRange([capTitle, _identityLabel, _capsList]);
-        root.Controls.Add(capCard, 0, 0);
-
-        // Bottom Card: Live ATKACPI Diagnostic Endpoint Scanner
-        var scanCard = new RoundedCardPanel
-        {
             Dock = DockStyle.Fill
         };
+        _capsList.Columns.Add("Capability", 310);
+        _capsList.Columns.Add("Endpoint", 190);
+        _capsList.Columns.Add("Status", 220);
+        capLayout.Controls.Add(_capsList, 0, 2);
+        _capsPage.Controls.Add(capLayout);
 
-        var scanTitle = new Label
+        // --- Sub-tab 2: Endpoint Scanner ---
+        _scannerPage = new RoundedCardPanel { Dock = DockStyle.Fill };
+        var scanLayout = new TableLayoutPanel
         {
-            Text = "Read-Only ATKACPI Endpoint Scanner (DSTS Probe)",
-            Font = Theme.FontSubheading,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            BackColor = Theme.BgCard
+        };
+        scanLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        scanLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        scanLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        scanLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        scanLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+        scanLayout.Controls.Add(UiFactory.Heading("Read-Only ATKACPI Endpoint Scanner (DSTS Probe)"), 0, 0);
+
+        var scanToolbar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
             AutoSize = true,
-            Location = new Point(14, 10)
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            BackColor = Theme.BgCard,
+            Margin = new Padding(0, 4, 0, 8)
         };
 
-        _btnQuickScan = new ZenButton("Quick Scan (Thermal/Fan/Power)", primary: true, Theme.AccentCyan)
-        {
-            Location = new Point(14, 34),
-            Width = 220,
-            Height = 30
-        };
-        _btnFullScan = new ZenButton("Full Scan (0x0000..0x0016)")
-        {
-            Location = new Point(242, 34),
-            Width = 185,
-            Height = 30
-        };
-        _btnExport = new ZenButton("Export Report", primary: false, Theme.AccentEmerald)
-        {
-            Location = new Point(435, 34),
-            Width = 120,
-            Height = 30,
-            Enabled = false
-        };
-
+        _btnQuickScan = new ZenButton("Quick Scan (Thermal / Fan / Power)", primary: true, Theme.AccentCyan) { Margin = new Padding(0, 0, 8, 6) };
+        _btnFullScan = new ZenButton("Full Scan (0x0000..0x0016)") { Margin = new Padding(0, 0, 8, 6) };
+        _btnExport = new ZenButton("Export Report", primary: false, Theme.AccentEmerald) { Enabled = false, Margin = new Padding(0, 0, 12, 6) };
         _progressBar = new ProgressBar
         {
-            Location = new Point(568, 40),
-            Size = new Size(185, 18),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Size = new Size(180, 22),
+            Margin = new Padding(0, 6, 0, 6),
             Style = ProgressBarStyle.Continuous
         };
+        scanToolbar.Controls.AddRange([_btnQuickScan, _btnFullScan, _btnExport, _progressBar]);
 
-        _scanStatusLabel = new Label
-        {
-            Text = "Run a read-only DSTS probe to inspect every ACPI endpoint exposed by your UX5406AA BIOS.",
-            Font = Theme.FontSmall,
-            ForeColor = Theme.TextSecondary,
-            BackColor = Theme.BgCard,
-            AutoSize = true,
-            Location = new Point(14, 70)
-        };
+        _scanStatusLabel = UiFactory.Description("Run a read-only DSTS probe to inspect every ACPI endpoint exposed by your UX5406AA BIOS.");
 
         _scanList = new ListView
         {
@@ -151,23 +150,35 @@ public sealed class DiagnosticsPanel : UserControl
             ForeColor = Theme.TextPrimary,
             BorderStyle = BorderStyle.FixedSingle,
             Font = Theme.FontMono,
-            Location = new Point(14, 92),
-            Size = new Size(740, 210),
-            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
+            Dock = DockStyle.Fill
         };
-        _scanList.Columns.Add("Endpoint", 105);
-        _scanList.Columns.Add("Category", 95);
-        _scanList.Columns.Add("Name", 270);
-        _scanList.Columns.Add("Decoded Response", 250);
+        _scanList.Columns.Add("Endpoint", 115);
+        _scanList.Columns.Add("Category", 105);
+        _scanList.Columns.Add("Name", 290);
+        _scanList.Columns.Add("Decoded Response", 260);
 
         _btnQuickScan.Click += async (_, _) => await RunScanAsync(fullRange: false);
         _btnFullScan.Click += async (_, _) => await RunScanAsync(fullRange: true);
         _btnExport.Click += (_, _) => ExportReport();
 
-        scanCard.Controls.AddRange([scanTitle, _btnQuickScan, _btnFullScan, _btnExport, _progressBar, _scanStatusLabel, _scanList]);
-        root.Controls.Add(scanCard, 0, 1);
+        scanLayout.Controls.Add(scanToolbar, 0, 1);
+        scanLayout.Controls.Add(_scanStatusLabel, 0, 2);
+        scanLayout.Controls.Add(_scanList, 0, 3);
+        _scannerPage.Controls.Add(scanLayout);
 
+        root.Controls.Add(_subTabs, 0, 0);
+        root.Controls.Add(_subHost, 0, 1);
         Controls.Add(root);
+
+        _subTabs.SelectTab("caps", raiseEvent: true);
+    }
+
+    private void SwitchSubTab(string key)
+    {
+        _subHost.SuspendLayout();
+        _subHost.Controls.Clear();
+        _subHost.Controls.Add(key == "scanner" ? _scannerPage : _capsPage);
+        _subHost.ResumeLayout();
     }
 
     public void Bind(AsusAcpiProtocol acpi, HardwareCapabilities caps)
@@ -179,7 +190,7 @@ public sealed class DiagnosticsPanel : UserControl
             ? @"SIMULATED (\\.\ATKACPI not found)"
             : (caps.AcpiConnected ? @"CONNECTED (\\.\ATKACPI)" : "DISCONNECTED");
 
-        _identityLabel.Text = $"Model: {caps.SystemModel}  |  CPU: {caps.ProcessorName}  |  BIOS: {caps.BiosVersion}  |  ACPI: {conn}";
+        _identityLabel.Text = $"Model: {caps.SystemModel}   |   CPU: {caps.ProcessorName}   |   BIOS: {caps.BiosVersion}   |   ACPI: {conn}";
 
         _capsList.Items.Clear();
         AddCapRow("Thermal Mode Control", caps.ActiveModeEndpointName, caps.SupportsVivoThermalMode || caps.SupportsRogThermalMode);
@@ -190,8 +201,8 @@ public sealed class DiagnosticsPanel : UserControl
         AddCapRow("2026 Fan Hysteresis", "0x00110034", caps.SupportsFanHysteresis);
         AddCapRow("ACPI CPU Temp Sensor", "0x00120094", caps.SupportsAcpiCpuTemp);
         AddCapRow("Battery Health Charge Cap", "0x00120057", caps.SupportsBatteryLimit);
-        AddCapRow("ACPI Sustained Power (PL1/SPL)", "0x001200A3", caps.SupportsAcpiPl1);
-        AddCapRow("ACPI Short-Burst Power (PL2/sPPT)", "0x001200A0", caps.SupportsAcpiPl2);
+        AddCapRow("ACPI Sustained Power (PL1 / SPL)", "0x001200A3", caps.SupportsAcpiPl1);
+        AddCapRow("ACPI Short-Burst Power (PL2 / sPPT)", "0x001200A0", caps.SupportsAcpiPl2);
     }
 
     private void AddCapRow(string label, string endpoint, bool supported)

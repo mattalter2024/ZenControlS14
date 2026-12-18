@@ -8,18 +8,20 @@ It communicates directly with ASUS's preinstalled signed kernel driver (`\\.\ATK
 
 ## Features
 
+- **Clean, DPI-Safe 8-Tab Interface** (designed for 14" 3K OLED displays at 150%–200% Windows scaling):
+  `Overview` · `Live Monitor` · `Fan Curves` · `Fan Tuning` · `CPU & Boost` · `Power Limits` · `Automation` · `Diagnostics`
 - **4 Native Zenbook Thermal & Acoustic Profiles** (`0x00110019`, with automatic `0x00120075` fallback):
   - **Whisper** (`1`) — ~12 W sustained, <28 dBA, maximum battery life
   - **Standard** (`0`) — ~17 W sustained, ~35 dBA, daily balance
   - **Performance** (`2`) — ~28 W sustained, ~45 dBA, full sustained load
   - **Full-Speed** (`3`) — maximum dual-fan vapor-chamber airflow
-- **Live Hardware Telemetry**:
+- **Live Hardware Telemetry & Dedicated Live Monitor Tab**:
   - CPU & Secondary ACPI temperatures (`0x00120094` / `0x00120097` + Windows Thermal Zone fallback)
   - Dual-Fan live RPM (`0x00110013` CPU fan & `0x00110014` secondary fan)
   - Live Intel RAPL CPU Package Wattage via Windows 11 Energy Meter Interface (`RAPL_Package0_PKG`)
   - Live CPU clock (MHz via `CallNtPowerInformation`), CPU load %, and battery charge/discharge wattage
-  - Real-time rolling thermal & fan sparkline chart
-- **Interactive Dual-Fan 8-Point Curve Editor & 2026 Hysteresis**:
+  - Full-height rolling thermal & fan sparkline chart plus live sensor readout table
+- **Interactive Dual-Fan 8-Point Curve Editor & Dedicated Fan Tuning Tab**:
   - Drag-and-drop 8-point curves for Fan 1 & Fan 2 (`0x00110024` / `0x00110025`) with monotonic safety clamping, live temperature crosshair, and BIOS floor readback (`0x00110026`)
   - Automatic min/max PWM range fallback (`0x00110022` / `0x00110023`)
   - **2026 Fan Hysteresis (`0x00110034`)** spin-up and spin-down lag sliders

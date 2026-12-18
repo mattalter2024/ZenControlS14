@@ -6,6 +6,9 @@ using ZenControlS14.Core.Models;
 
 namespace ZenControlS14.App.UI.Panels;
 
+/// <summary>
+/// Automation &amp; Tray tab using DPI-safe TableLayoutPanel cards so nothing clips or overlaps at high scaling.
+/// </summary>
 public sealed class AutomationPanel : UserControl
 {
     private readonly CheckBox _chkAutoPowerSwitch;
@@ -37,45 +40,38 @@ public sealed class AutomationPanel : UserControl
     {
         Dock = DockStyle.Fill;
         BackColor = Theme.BgWindow;
-        Padding = new Padding(20, 14, 20, 16);
+        Padding = new Padding(22, 16, 22, 18);
         AutoScroll = true;
 
-        var stack = new TableLayoutPanel
+        var root = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
             BackColor = Theme.BgWindow
         };
-        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         // Card 1: AC / Battery Auto-Profiles
-        var powerCard = new RoundedCardPanel
+        var powerCard = new RoundedCardPanel();
+        var powerStack = UiFactory.CreateCardStack(powerCard);
+        powerStack.Controls.Add(UiFactory.Heading("AC / Battery Automatic Profile Switching"), 0, 0);
+
+        _chkAutoPowerSwitch = UiFactory.DarkCheckBox("Automatically switch thermal & CPU profile when plugging/unplugging USB-C PD charger");
+        powerStack.Controls.Add(_chkAutoPowerSwitch, 0, 1);
+
+        var modeGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 160,
-            Margin = new Padding(0, 0, 0, 14)
-        };
-
-        var pTitle = new Label
-        {
-            Text = "AC / Battery Automatic Profile Switching",
-            Font = Theme.FontHeading,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
             AutoSize = true,
-            Location = new Point(14, 12)
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 2,
+            BackColor = Theme.BgCard
         };
-
-        _chkAutoPowerSwitch = new CheckBox
-        {
-            Text = "Automatically switch thermal & CPU profile when plugging/unplugging USB-C PD charger",
-            Font = Theme.FontBody,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
-            AutoSize = true,
-            Location = new Point(14, 44)
-        };
+        modeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        modeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         var lblAc = new Label
         {
@@ -84,9 +80,10 @@ public sealed class AutomationPanel : UserControl
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgCard,
             AutoSize = true,
-            Location = new Point(14, 82)
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 6, 16, 10)
         };
-        _cmbAcMode = CreateModeCombo(new Point(200, 78));
+        _cmbAcMode = CreateModeCombo();
 
         var lblBat = new Label
         {
@@ -95,111 +92,50 @@ public sealed class AutomationPanel : UserControl
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgCard,
             AutoSize = true,
-            Location = new Point(14, 118)
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 6, 16, 6)
         };
-        _cmbBatMode = CreateModeCombo(new Point(200, 114));
+        _cmbBatMode = CreateModeCombo();
 
-        powerCard.Controls.AddRange([pTitle, _chkAutoPowerSwitch, lblAc, _cmbAcMode, lblBat, _cmbBatMode]);
-        stack.Controls.Add(powerCard, 0, 0);
+        modeGrid.Controls.Add(lblAc, 0, 0);
+        modeGrid.Controls.Add(_cmbAcMode, 1, 0);
+        modeGrid.Controls.Add(lblBat, 0, 1);
+        modeGrid.Controls.Add(_cmbBatMode, 1, 1);
+        powerStack.Controls.Add(modeGrid, 0, 2);
 
-        // Card 2: Startup & System Tray Behavior
-        var trayCard = new RoundedCardPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 200,
-            Margin = new Padding(0, 0, 0, 14)
-        };
+        root.Controls.Add(powerCard, 0, 0);
 
-        var tTitle = new Label
-        {
-            Text = "Windows Startup, Tray & Polling",
-            Font = Theme.FontHeading,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
-            AutoSize = true,
-            Location = new Point(14, 12)
-        };
+        // Card 2: Startup, Tray & Polling
+        var trayCard = new RoundedCardPanel();
+        var trayStack = UiFactory.CreateCardStack(trayCard);
+        trayStack.Controls.Add(UiFactory.Heading("Windows Startup, System Tray & Polling"), 0, 0);
 
-        _chkStartWithWindows = new CheckBox
-        {
-            Text = "Launch ZenControl S14 automatically when Windows starts (user-level Run key)",
-            Font = Theme.FontBody,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
-            AutoSize = true,
-            Location = new Point(14, 44)
-        };
-        _chkStartMinimized = new CheckBox
-        {
-            Text = "Start minimized to system tray",
-            Font = Theme.FontBody,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
-            AutoSize = true,
-            Location = new Point(14, 72)
-        };
-        _chkMinimizeToTray = new CheckBox
-        {
-            Text = "Minimize to system tray when closing window (use tray menu → Exit to quit)",
-            Font = Theme.FontBody,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
-            AutoSize = true,
-            Location = new Point(14, 100)
-        };
+        _chkStartWithWindows = UiFactory.DarkCheckBox("Launch ZenControl S14 automatically when Windows starts (user-level Run key)");
+        _chkStartMinimized = UiFactory.DarkCheckBox("Start minimized to system tray");
+        _chkMinimizeToTray = UiFactory.DarkCheckBox("Minimize to system tray when closing window (use tray menu → Exit to quit)");
+        _pollIntervalSlider = new SliderRow("Telemetry & Smart Governor Poll Interval", 1000, 5000, 1500, v => $"{v / 1000.0:F1} s", 500);
 
-        _pollIntervalSlider = new SliderRow("Telemetry & Smart Governor Poll Interval", 1000, 5000, 1500, v => $"{v / 1000.0:F1} s", 500)
-        {
-            Dock = DockStyle.None,
-            Location = new Point(14, 134),
-            Size = new Size(520, 46),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
-        };
+        trayStack.Controls.Add(_chkStartWithWindows, 0, 1);
+        trayStack.Controls.Add(_chkStartMinimized, 0, 2);
+        trayStack.Controls.Add(_chkMinimizeToTray, 0, 3);
+        trayStack.Controls.Add(_pollIntervalSlider, 0, 4);
 
-        trayCard.Controls.AddRange([tTitle, _chkStartWithWindows, _chkStartMinimized, _chkMinimizeToTray, _pollIntervalSlider]);
-        stack.Controls.Add(trayCard, 0, 1);
+        root.Controls.Add(trayCard, 0, 1);
 
-        // Card 3: Conflicting ASUS Background Services Check
-        var conflictCard = new RoundedCardPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 148,
-            Margin = new Padding(0, 0, 0, 8)
-        };
+        // Card 3: ASUS Conflict Monitor
+        var conflictCard = new RoundedCardPanel();
+        var conflictStack = UiFactory.CreateCardStack(conflictCard);
+        conflictStack.Controls.Add(UiFactory.Heading("ASUS Background Service Conflict Monitor"), 0, 0);
 
-        var cTitle = new Label
-        {
-            Text = "ASUS Background Service Conflict Monitor",
-            Font = Theme.FontSubheading,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
-            AutoSize = true,
-            Location = new Point(14, 12)
-        };
+        _conflictStatusLabel = UiFactory.Description("Checking running ASUS background processes...");
+        conflictStack.Controls.Add(_conflictStatusLabel, 0, 1);
 
-        _conflictStatusLabel = new Label
-        {
-            Text = "Checking running ASUS processes...",
-            Font = Theme.FontBody,
-            ForeColor = Theme.TextSecondary,
-            BackColor = Theme.BgCard,
-            Size = new Size(710, 54),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            Location = new Point(14, 38)
-        };
-
-        var btnRecheck = new ZenButton("Re-check Services")
-        {
-            Location = new Point(14, 102),
-            Width = 148,
-            Height = 30
-        };
+        var btnRecheck = new ZenButton("Re-check Services");
         btnRecheck.Click += (_, _) => RefreshConflictCheck();
+        conflictStack.Controls.Add(btnRecheck, 0, 2);
 
-        conflictCard.Controls.AddRange([cTitle, _conflictStatusLabel, btnRecheck]);
-        stack.Controls.Add(conflictCard, 0, 2);
-
-        Controls.Add(stack);
+        root.Controls.Add(conflictCard, 0, 2);
+        Controls.Add(root);
 
         EventHandler onChange = (_, _) => EmitChanged();
         _chkAutoPowerSwitch.CheckedChanged += onChange;
@@ -217,8 +153,8 @@ public sealed class AutomationPanel : UserControl
         try
         {
             _chkAutoPowerSwitch.Checked = config.AutoSwitchOnPowerChange;
-            _cmbAcMode.SelectedIndex = Array.IndexOf(AllModes, config.AcPowerMode);
-            _cmbBatMode.SelectedIndex = Array.IndexOf(AllModes, config.BatteryPowerMode);
+            _cmbAcMode.SelectedIndex = Math.Max(0, Array.IndexOf(AllModes, config.AcPowerMode));
+            _cmbBatMode.SelectedIndex = Math.Max(0, Array.IndexOf(AllModes, config.BatteryPowerMode));
             _chkStartWithWindows.Checked = config.StartWithWindows;
             _chkStartMinimized.Checked = config.StartMinimizedToTray;
             _chkMinimizeToTray.Checked = config.MinimizeToTrayOnClose;
@@ -261,18 +197,9 @@ public sealed class AutomationPanel : UserControl
             _pollIntervalSlider.Value));
     }
 
-    private static ComboBox CreateModeCombo(Point location)
+    private static ComboBox CreateModeCombo()
     {
-        var cb = new ComboBox
-        {
-            Location = location,
-            Width = 240,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = Theme.BgInput,
-            ForeColor = Theme.TextPrimary,
-            FlatStyle = FlatStyle.Flat,
-            Font = Theme.FontBody
-        };
+        var cb = UiFactory.DarkCombo(260);
         foreach (var mode in AllModes)
             cb.Items.Add(Ux5406AaHardwareSpecs.Modes[mode].Name);
         cb.SelectedIndex = 1;

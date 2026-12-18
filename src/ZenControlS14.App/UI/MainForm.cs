@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using ZenControlS14.App.Native;
+using ZenControlS14.App.UI.Controls;
 using ZenControlS14.App.UI.Panels;
 using ZenControlS14.Core.Hardware;
 using ZenControlS14.Core.Models;
@@ -21,17 +22,22 @@ public sealed class MainForm : Form
     private AppConfig _config;
     private HardwareCapabilities _capabilities = new();
 
-    // Navigation & Panels
+    // Top-Tabbed Shell & Dedicated Section Panels
+    private readonly ZenTabBar _tabBar;
     private readonly Panel _contentHost;
-    private readonly Dictionary<string, Button> _navButtons = new();
+    private readonly Label _headerModeBadge;
+    private readonly Label _headerAcpiStatus;
+
     private readonly DashboardPanel _dashboardPanel = new();
-    private readonly FanControlPanel _fanPanel = new();
+    private readonly LiveMonitorPanel _monitorPanel = new();
+    private readonly FanCurvePanel _fanCurvePanel = new();
+    private readonly FanTuningPanel _fanTuningPanel = new();
     private readonly CpuControlPanel _cpuPanel = new();
+    private readonly PowerLimitsPanel _powerLimitsPanel = new();
     private readonly AutomationPanel _automationPanel = new();
     private readonly DiagnosticsPanel _diagnosticsPanel = new();
-    private readonly Label _sidebarStatusLabel;
 
-    // System Tray & Timer
+    // System Tray & Polling Timer
     private readonly NotifyIcon _trayIcon;
     private readonly ToolStripMenuItem _trayHeaderItem;
     private readonly Dictionary<ThermalMode, ToolStripMenuItem> _trayModeItems = new();
@@ -43,9 +49,10 @@ public sealed class MainForm : Form
 
     public MainForm(bool startMinimizedArg)
     {
+        AutoScaleMode = AutoScaleMode.Dpi;
         Text = "ZenControl S14 — ASUS Zenbook S 14 (UX5406AA)";
-        Size = new Size(1060, 740);
-        MinimumSize = new Size(920, 640);
+        Size = new Size(980, 690);
+        MinimumSize = new Size(820, 560);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Theme.BgWindow;
         ForeColor = Theme.TextPrimary;
@@ -67,13 +74,29 @@ public sealed class MainForm : Form
         _config = _configStore.Load();
         _orchestrator = new ProfileOrchestrator(_acpi, _powerService);
 
-        // Build Shell Layout (Left Sidebar + Content Host)
-        var sidebar = new Panel
+        // --- Compact Top Header Bar ---
+        var headerBar = new TableLayoutPanel
         {
-            Dock = DockStyle.Left,
-            Width = 212,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 3,
+            RowCount = 1,
             BackColor = Theme.BgSidebar,
-            Padding = new Padding(12, 16, 12, 14)
+            Padding = new Padding(18, 12, 18, 8)
+        };
+        headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        var brandFlow = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.LeftToRight,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            BackColor = Theme.BgSidebar,
+            Margin = new Padding(0)
         };
 
         var brandTitle = new Label
@@ -81,8 +104,9 @@ public sealed class MainForm : Form
             Text = "ZenControl S14",
             Font = Theme.FontBrand,
             ForeColor = Theme.TextPrimary,
+            BackColor = Theme.BgSidebar,
             AutoSize = true,
-            Location = new Point(14, 16)
+            Margin = new Padding(0, 0, 10, 0)
         };
 
         var brandSub = new Label
@@ -90,41 +114,69 @@ public sealed class MainForm : Form
             Text = "UX5406AA · Panther Lake",
             Font = Theme.FontSmall,
             ForeColor = Theme.AccentCyan,
+            BackColor = Theme.BgSidebar,
             AutoSize = true,
-            Location = new Point(15, 42)
+            Margin = new Padding(0, 6, 0, 0)
         };
 
-        var navHost = new FlowLayoutPanel
+        brandFlow.Controls.Add(brandTitle);
+        brandFlow.Controls.Add(brandSub);
+
+        var rightStatusFlow = new FlowLayoutPanel
         {
-            FlowDirection = FlowDirection.TopDown,
+            FlowDirection = FlowDirection.LeftToRight,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = false,
-            Location = new Point(10, 78),
-            Size = new Size(192, 260),
-            BackColor = Theme.BgSidebar
+            BackColor = Theme.BgSidebar,
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(0)
         };
 
-        navHost.Controls.Add(CreateNavButton("dashboard", "  Dashboard"));
-        navHost.Controls.Add(CreateNavButton("fans", "  Fan Curves & Hysteresis"));
-        navHost.Controls.Add(CreateNavButton("cpu", "  CPU & Power Limits"));
-        navHost.Controls.Add(CreateNavButton("automation", "  Automation & Tray"));
-        navHost.Controls.Add(CreateNavButton("diagnostics", "  UX5406AA Diagnostics"));
-
-        _sidebarStatusLabel = new Label
+        _headerModeBadge = new Label
         {
-            Text = "Initializing ATKACPI...",
+            Text = "Standard",
+            Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+            ForeColor = Theme.AccentCyan,
+            BackColor = Theme.BgCard,
+            Padding = new Padding(10, 4, 10, 4),
+            AutoSize = true,
+            Margin = new Padding(0, 2, 10, 0)
+        };
+
+        _headerAcpiStatus = new Label
+        {
+            Text = "Connecting ATKACPI...",
             Font = Theme.FontSmall,
-            ForeColor = Theme.TextMuted,
-            Dock = DockStyle.Bottom,
-            Height = 52,
-            Padding = new Padding(6, 4, 6, 4)
+            ForeColor = Theme.TextSecondary,
+            BackColor = Theme.BgSidebar,
+            AutoSize = true,
+            Margin = new Padding(0, 6, 0, 0)
         };
 
-        sidebar.Controls.AddRange([brandTitle, brandSub, navHost, _sidebarStatusLabel]);
+        rightStatusFlow.Controls.Add(_headerModeBadge);
+        rightStatusFlow.Controls.Add(_headerAcpiStatus);
 
-        var divider = new Panel
+        headerBar.Controls.Add(brandFlow, 0, 0);
+        headerBar.Controls.Add(new Panel { Height = 1, BackColor = Theme.BgSidebar }, 1, 0);
+        headerBar.Controls.Add(rightStatusFlow, 2, 0);
+
+        // --- Horizontal Section Tab Bar ---
+        _tabBar = new ZenTabBar { Dock = DockStyle.Top };
+        _tabBar.AddTab("overview", "Overview");
+        _tabBar.AddTab("monitor", "Live Monitor");
+        _tabBar.AddTab("curves", "Fan Curves");
+        _tabBar.AddTab("fantuning", "Fan Tuning");
+        _tabBar.AddTab("cpu", "CPU & Boost");
+        _tabBar.AddTab("power", "Power Limits");
+        _tabBar.AddTab("automation", "Automation");
+        _tabBar.AddTab("diagnostics", "Diagnostics");
+        _tabBar.TabSelected += (_, key) => ShowTabPanel(key);
+
+        var tabBorder = new Panel
         {
-            Dock = DockStyle.Left,
-            Width = 1,
+            Dock = DockStyle.Top,
+            Height = 1,
             BackColor = Theme.Border
         };
 
@@ -134,26 +186,33 @@ public sealed class MainForm : Form
             BackColor = Theme.BgWindow
         };
 
+        // Add in WinForms dock order (Fill first, then Bottom-to-Top for Dock=Top)
         Controls.Add(_contentHost);
-        Controls.Add(divider);
-        Controls.Add(sidebar);
+        Controls.Add(tabBorder);
+        Controls.Add(_tabBar);
+        Controls.Add(headerBar);
 
-        // Wire panel events
+        // --- Wire Panel Events ---
         _dashboardPanel.ModeSelected += async (_, mode) => await SwitchModeAsync(mode, userInitiated: true);
         _dashboardPanel.BatteryLimitSelected += (_, pct) => ApplyBatteryLimit(pct);
 
-        _fanPanel.FanProfileApplyRequested += async (_, fanProfile) =>
+        _fanCurvePanel.FanCurvesApplyRequested += async (_, fanProfile) =>
         {
-            _config.FanProfiles[_config.ActiveMode] = fanProfile;
+            var existing = _config.GetFanProfile(_config.ActiveMode);
+            existing.ApplyCustomCurves = fanProfile.ApplyCustomCurves;
+            existing.LinkDualFans = fanProfile.LinkDualFans;
+            existing.PrimaryFanCurve = fanProfile.PrimaryFanCurve.Clone();
+            existing.SecondaryFanCurve = fanProfile.SecondaryFanCurve.Clone();
             _configStore.Save(_config);
             await SwitchModeAsync(_config.ActiveMode, userInitiated: true);
         };
-        _fanPanel.ReadStockCurveRequested += (_, channel) =>
+
+        _fanCurvePanel.ReadStockCurveRequested += (_, channel) =>
         {
             var stock = _acpi.GetStockFanCurve(channel, _config.ActiveMode);
             if (stock is not null)
             {
-                _fanPanel.SetLoadedStockCurve(channel, stock);
+                _fanCurvePanel.SetLoadedStockCurve(channel, stock);
                 _dashboardPanel.SetStatusBanner($"Loaded stock BIOS curve for {channel} ({_config.ActiveMode}).", Theme.AccentCyan);
             }
             else
@@ -161,7 +220,18 @@ public sealed class MainForm : Form
                 _dashboardPanel.SetStatusBanner("BIOS did not return a readable stock curve for this fan channel.", Theme.AccentAmber);
             }
         };
-        _fanPanel.SmartFallbackChanged += (_, fallbackCfg) =>
+
+        _fanTuningPanel.HysteresisApplyRequested += async (_, fanProfile) =>
+        {
+            var existing = _config.GetFanProfile(_config.ActiveMode);
+            existing.ApplyHysteresis = fanProfile.ApplyHysteresis;
+            existing.HysteresisUp = fanProfile.HysteresisUp;
+            existing.HysteresisDown = fanProfile.HysteresisDown;
+            _configStore.Save(_config);
+            await SwitchModeAsync(_config.ActiveMode, userInitiated: true);
+        };
+
+        _fanTuningPanel.SmartFallbackChanged += (_, fallbackCfg) =>
         {
             _config.SmartFallback = fallbackCfg;
             _configStore.Save(_config);
@@ -170,7 +240,21 @@ public sealed class MainForm : Form
 
         _cpuPanel.CpuSettingsApplyRequested += async (_, cpuSettings) =>
         {
+            var existing = _config.GetCpuProfile(_config.ActiveMode);
+            cpuSettings.ApplyAcpiPowerLimits = existing.ApplyAcpiPowerLimits;
+            cpuSettings.Pl1SustainedWatts = existing.Pl1SustainedWatts;
+            cpuSettings.Pl2ShortBurstWatts = existing.Pl2ShortBurstWatts;
             _config.CpuProfiles[_config.ActiveMode] = cpuSettings;
+            _configStore.Save(_config);
+            await SwitchModeAsync(_config.ActiveMode, userInitiated: true);
+        };
+
+        _powerLimitsPanel.PowerLimitsApplyRequested += async (_, powerSettings) =>
+        {
+            var existing = _config.GetCpuProfile(_config.ActiveMode);
+            existing.ApplyAcpiPowerLimits = powerSettings.ApplyAcpiPowerLimits;
+            existing.Pl1SustainedWatts = powerSettings.Pl1SustainedWatts;
+            existing.Pl2ShortBurstWatts = powerSettings.Pl2ShortBurstWatts;
             _configStore.Save(_config);
             await SwitchModeAsync(_config.ActiveMode, userInitiated: true);
         };
@@ -191,7 +275,7 @@ public sealed class MainForm : Form
             _powerService.SetStartWithWindows(_config.StartWithWindows, Application.ExecutablePath);
         };
 
-        // System Tray Context Menu
+        // --- System Tray Context Menu ---
         var trayMenu = new ContextMenuStrip();
         _trayHeaderItem = new ToolStripMenuItem("ZenControl S14 — Initializing...") { Enabled = false };
         trayMenu.Items.Add(_trayHeaderItem);
@@ -234,10 +318,9 @@ public sealed class MainForm : Form
         };
         _telemetryTimer.Tick += async (_, _) => await PollTelemetryAsync();
 
-        // Listen for AC/Battery plug/unplug events
         SystemEvents.PowerModeChanged += OnSystemPowerModeChanged;
 
-        SelectTab("dashboard");
+        _tabBar.SelectTab("overview", raiseEvent: true);
 
         Shown += async (_, _) =>
         {
@@ -250,42 +333,15 @@ public sealed class MainForm : Form
         };
     }
 
-    private Button CreateNavButton(string key, string label)
+    private void ShowTabPanel(string key)
     {
-        var btn = new Button
-        {
-            Text = label,
-            Width = 190,
-            Height = 40,
-            TextAlign = ContentAlignment.MiddleLeft,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.3f, FontStyle.Regular),
-            ForeColor = Theme.TextSecondary,
-            BackColor = Theme.BgSidebar,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 0, 0, 4)
-        };
-        btn.FlatAppearance.BorderSize = 0;
-        btn.FlatAppearance.MouseOverBackColor = Theme.BgCard;
-        btn.Click += (_, _) => SelectTab(key);
-        _navButtons[key] = btn;
-        return btn;
-    }
-
-    private void SelectTab(string key)
-    {
-        foreach (var (k, btn) in _navButtons)
-        {
-            bool active = k == key;
-            btn.BackColor = active ? Theme.BgCardHover : Theme.BgSidebar;
-            btn.ForeColor = active ? Theme.TextPrimary : Theme.TextSecondary;
-            btn.Font = new Font("Segoe UI", 9.3f, active ? FontStyle.Bold : FontStyle.Regular);
-        }
-
         Control target = key switch
         {
-            "fans" => _fanPanel,
+            "monitor" => _monitorPanel,
+            "curves" => _fanCurvePanel,
+            "fantuning" => _fanTuningPanel,
             "cpu" => _cpuPanel,
+            "power" => _powerLimitsPanel,
             "automation" => _automationPanel,
             "diagnostics" => _diagnosticsPanel,
             _ => _dashboardPanel
@@ -302,7 +358,6 @@ public sealed class MainForm : Form
         var identity = await Task.Run(TelemetryService.QuerySystemIdentity);
         _capabilities = await Task.Run(() => _acpi.ProbeCapabilities(identity.Model, identity.Processor, identity.BiosVersion));
 
-        // Sync active mode from hardware if available
         var hwMode = _acpi.GetThermalMode();
         if (hwMode.HasValue)
             _config.ActiveMode = hwMode.Value;
@@ -313,26 +368,25 @@ public sealed class MainForm : Form
 
         _smartFan.SyncExternalMode(_config.ActiveMode);
 
-        // Bind all panels
         _diagnosticsPanel.Bind(_acpi, _capabilities);
         _automationPanel.LoadConfig(_config);
         _dashboardPanel.SetActiveMode(_config.ActiveMode);
         _dashboardPanel.SetBatteryLimit(_config.BatteryChargeLimitPercent, _capabilities.SupportsBatteryLimit);
         RefreshSubPanelsForActiveMode();
-        UpdateTrayState();
+        UpdateModeAndTrayChrome();
 
         if (_capabilities.IsSimulated)
         {
-            _sidebarStatusLabel.Text = "ATKACPI: Demo Mode\n(No ASUS driver found)";
-            _sidebarStatusLabel.ForeColor = Theme.AccentAmber;
+            _headerAcpiStatus.Text = "ATKACPI: Demo Mode";
+            _headerAcpiStatus.ForeColor = Theme.AccentAmber;
             _dashboardPanel.SetStatusBanner(
                 @"\\.\ATKACPI not detected — running safe UX5406AA Simulation Mode. Install ASUS System Control Interface v3 on your Zenbook S 14 for live EC control.",
                 Theme.AccentAmber);
         }
         else
         {
-            _sidebarStatusLabel.Text = $"ATKACPI: Connected\n{_capabilities.ActiveModeEndpointName}";
-            _sidebarStatusLabel.ForeColor = Theme.AccentEmerald;
+            _headerAcpiStatus.Text = "ATKACPI: Connected";
+            _headerAcpiStatus.ForeColor = Theme.AccentEmerald;
             _dashboardPanel.SetStatusBanner(
                 $"Connected to {_capabilities.SystemModel} ({_capabilities.ActiveModeEndpointName}) · BIOS {_capabilities.BiosVersion}",
                 Theme.AccentEmerald);
@@ -344,17 +398,14 @@ public sealed class MainForm : Form
 
     private void RefreshSubPanelsForActiveMode()
     {
+        var fanProfile = _config.GetFanProfile(_config.ActiveMode);
+        var cpuProfile = _config.GetCpuProfile(_config.ActiveMode);
         var floor = _acpi.GetFanFloor(FanChannel.PrimaryCpu);
-        _fanPanel.LoadState(
-            _config.ActiveMode,
-            _config.GetFanProfile(_config.ActiveMode),
-            _config.SmartFallback,
-            _capabilities,
-            floor);
-        _cpuPanel.LoadState(
-            _config.ActiveMode,
-            _config.GetCpuProfile(_config.ActiveMode),
-            _capabilities);
+
+        _fanCurvePanel.LoadState(_config.ActiveMode, fanProfile, _capabilities, floor);
+        _fanTuningPanel.LoadState(fanProfile, _config.SmartFallback, _capabilities);
+        _cpuPanel.LoadState(_config.ActiveMode, cpuProfile);
+        _powerLimitsPanel.LoadState(_config.ActiveMode, cpuProfile, _capabilities);
     }
 
     private async Task SwitchModeAsync(ThermalMode mode, bool userInitiated)
@@ -370,7 +421,7 @@ public sealed class MainForm : Form
 
             _dashboardPanel.SetActiveMode(mode);
             RefreshSubPanelsForActiveMode();
-            UpdateTrayState();
+            UpdateModeAndTrayChrome();
 
             var result = await _orchestrator.ApplyProfileAsync(mode, _config, _capabilities);
             _configStore.Save(_config);
@@ -409,9 +460,9 @@ public sealed class MainForm : Form
         var snap = await Task.Run(() => _telemetryService.Capture());
 
         _dashboardPanel.UpdateTelemetry(snap);
-        _fanPanel.UpdateLiveTemperature(snap.CpuTempC);
+        _monitorPanel.UpdateTelemetry(snap);
+        _fanCurvePanel.UpdateLiveTemperature(snap.CpuTempC);
 
-        // Update tray tooltip (63-char Win32 limit)
         string t = snap.CpuTempC.HasValue ? $"{snap.CpuTempC:F0}°C" : "--°C";
         string f = snap.PrimaryFanRpm.HasValue ? $"{snap.PrimaryFanRpm}RPM" : "--";
         string modeName = Ux5406AaHardwareSpecs.Modes[_config.ActiveMode].Name;
@@ -419,7 +470,6 @@ public sealed class MainForm : Form
         _trayIcon.Text = tip.Length > 63 ? tip[..63] : tip;
         _trayHeaderItem.Text = $"{modeName} · CPU {t} · Fan {f}";
 
-        // Detect AC/DC transition on first sample or change
         if (_lastAcState.HasValue && _lastAcState.Value != snap.OnAcPower && _config.AutoSwitchOnPowerChange)
         {
             ThermalMode target = snap.OnAcPower ? _config.AcPowerMode : _config.BatteryPowerMode;
@@ -428,7 +478,6 @@ public sealed class MainForm : Form
         }
         _lastAcState = snap.OnAcPower;
 
-        // Evaluate optional Smart Thermal-Mode Auto-Governor fallback
         if (_config.SmartFallback.Enabled && snap.CpuTempC.HasValue && !_applyingProfile)
         {
             var suggested = _smartFan.Evaluate(snap.CpuTempC.Value, _config.SmartFallback);
@@ -447,13 +496,16 @@ public sealed class MainForm : Form
         }
         else if (e.Mode == PowerModes.Resume && !IsDisposed)
         {
-            // Re-apply active mode after Modern Standby / S0ix resume
             BeginInvoke(async () => await SwitchModeAsync(_config.ActiveMode, userInitiated: false));
         }
     }
 
-    private void UpdateTrayState()
+    private void UpdateModeAndTrayChrome()
     {
+        var spec = Ux5406AaHardwareSpecs.Modes[_config.ActiveMode];
+        _headerModeBadge.Text = spec.Name;
+        _headerModeBadge.ForeColor = Theme.AccentForMode(_config.ActiveMode);
+
         foreach (var (m, item) in _trayModeItems)
             item.Checked = m == _config.ActiveMode;
 

@@ -5,6 +5,9 @@ using ZenControlS14.Core.Models;
 
 namespace ZenControlS14.App.UI.Panels;
 
+/// <summary>
+/// Overview tab: spacious 2x2 Thermal Mode selector, 4 live telemetry tiles, and Battery Health Charge Cap.
+/// </summary>
 public sealed class DashboardPanel : UserControl
 {
     private readonly Dictionary<ThermalMode, ModeCardButton> _modeCards = new();
@@ -12,7 +15,6 @@ public sealed class DashboardPanel : UserControl
     private readonly MetricTile _fanTile;
     private readonly MetricTile _cpuTile;
     private readonly MetricTile _powerTile;
-    private readonly TelemetryChart _chart;
     private readonly Dictionary<int, ZenButton> _batteryLimitButtons = new();
     private readonly Label _batteryStatusLabel;
     private readonly Label _statusBanner;
@@ -24,113 +26,112 @@ public sealed class DashboardPanel : UserControl
     {
         Dock = DockStyle.Fill;
         BackColor = Theme.BgWindow;
-        Padding = new Padding(20, 14, 20, 16);
+        Padding = new Padding(22, 16, 22, 18);
         AutoScroll = true;
 
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
             BackColor = Theme.BgWindow
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-        // Status / Simulation notice banner (hidden unless needed or shows last apply status)
+        // Status banner
+        var statusCard = new RoundedCardPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(14, 10, 14, 10),
+            Margin = new Padding(0, 0, 0, 16)
+        };
         _statusBanner = new Label
         {
             Text = "Ready — ASUS Zenbook S 14 (UX5406AA)",
             Font = Theme.FontSmall,
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgCard,
-            Padding = new Padding(12, 8, 12, 8),
-            Dock = DockStyle.Top,
-            Height = 32,
-            Margin = new Padding(0, 0, 0, 12)
-        };
-        layout.Controls.Add(_statusBanner, 0, 0);
-
-        // Section 1: Thermal Mode Cards
-        var modeHeading = new Label
-        {
-            Text = "THERMAL & ACOUSTIC PROFILE",
-            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
-            ForeColor = Theme.TextSecondary,
             AutoSize = true,
-            Margin = new Padding(2, 0, 0, 8)
+            MaximumSize = new Size(920, 0),
+            Dock = DockStyle.Fill
         };
-        layout.Controls.Add(modeHeading, 0, 1);
+        statusCard.Controls.Add(_statusBanner);
+        layout.Controls.Add(statusCard, 0, 0);
+
+        // Section 1: 2x2 Thermal Mode Grid (spacious at every DPI scaling)
+        layout.Controls.Add(UiFactory.SectionCaption("Thermal & Acoustic Profile"), 0, 1);
 
         var modeGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 82,
-            ColumnCount = 4,
-            RowCount = 1,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 2,
             BackColor = Theme.BgWindow,
-            Margin = new Padding(0, 0, 0, 14)
+            Margin = new Padding(0, 0, 0, 18)
         };
-        for (int i = 0; i < 4; i++)
-            modeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+        modeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        modeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        modeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 88f));
+        modeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 88f));
 
-        int col = 0;
-        foreach (ThermalMode mode in new[] { ThermalMode.Whisper, ThermalMode.Standard, ThermalMode.Performance, ThermalMode.FullSpeed })
+        var orderedModes = new[] { ThermalMode.Whisper, ThermalMode.Standard, ThermalMode.Performance, ThermalMode.FullSpeed };
+        for (int i = 0; i < orderedModes.Length; i++)
         {
-            var spec = Ux5406AaHardwareSpecs.Modes[mode];
-            var card = new ModeCardButton(spec)
+            ThermalMode mode = orderedModes[i];
+            int col = i % 2;
+            int row = i / 2;
+            var card = new ModeCardButton(Ux5406AaHardwareSpecs.Modes[mode])
             {
                 Dock = DockStyle.Fill,
-                Margin = new Padding(col == 0 ? 0 : 5, 0, col == 3 ? 0 : 5, 0)
+                Margin = new Padding(col == 0 ? 0 : 6, row == 0 ? 0 : 6, col == 1 ? 0 : 6, row == 1 ? 0 : 6)
             };
-            ThermalMode captured = mode;
-            card.Click += (_, _) => ModeSelected?.Invoke(this, captured);
+            card.Click += (_, _) => ModeSelected?.Invoke(this, mode);
             _modeCards[mode] = card;
-            modeGrid.Controls.Add(card, col++, 0);
+            modeGrid.Controls.Add(card, col, row);
         }
         layout.Controls.Add(modeGrid, 0, 2);
 
-        // Section 2: Live Telemetry Metric Tiles
-        var sensorHeading = new Label
-        {
-            Text = "LIVE HARDWARE TELEMETRY",
-            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
-            ForeColor = Theme.TextSecondary,
-            AutoSize = true,
-            Margin = new Padding(2, 0, 0, 8)
-        };
-        layout.Controls.Add(sensorHeading, 0, 3);
+        // Section 2: Live Hardware Telemetry (2x2 spacious grid)
+        layout.Controls.Add(UiFactory.SectionCaption("Live Hardware Summary"), 0, 3);
 
         var tileGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 104,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 4,
             RowCount = 1,
             BackColor = Theme.BgWindow,
-            Margin = new Padding(0, 0, 0, 14)
+            Margin = new Padding(0, 0, 0, 18)
         };
         for (int i = 0; i < 4; i++)
             tileGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+        tileGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 108f));
 
-        _tempTile = new MetricTile("CPU Temp", "-- °C", "Aux: -- °C", Theme.AccentAmber)
+        _tempTile = new MetricTile("CPU Temp", "-- °C", "Secondary: -- °C", Theme.AccentAmber)
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 5, 0)
+            Margin = new Padding(0, 0, 6, 0)
         };
         _fanTile = new MetricTile("Dual Fans", "-- RPM", "Fan 2: -- RPM", Theme.AccentCyan)
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(5, 0, 5, 0)
+            Margin = new Padding(6, 0, 6, 0)
         };
-        _cpuTile = new MetricTile("CPU Package", "-- W", "-- MHz · --% load", Theme.AccentViolet)
+        _cpuTile = new MetricTile("CPU Package", "-- W", "-- GHz · --% load", Theme.AccentViolet)
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(5, 0, 5, 0)
+            Margin = new Padding(6, 0, 6, 0)
         };
         _powerTile = new MetricTile("Power & Battery", "--%", "Detecting AC/DC...", Theme.AccentEmerald)
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(5, 0, 0, 0)
+            Margin = new Padding(6, 0, 0, 0)
         };
 
         tileGrid.Controls.Add(_tempTile, 0, 0);
@@ -139,50 +140,51 @@ public sealed class DashboardPanel : UserControl
         tileGrid.Controls.Add(_powerTile, 3, 0);
         layout.Controls.Add(tileGrid, 0, 4);
 
-        // Section 3: Rolling Sparkline Chart
-        _chart = new TelemetryChart
-        {
-            Dock = DockStyle.Top,
-            Height = 185,
-            Margin = new Padding(0, 0, 0, 14)
-        };
-        layout.Controls.Add(_chart, 0, 5);
+        // Section 3: Battery Health Charge Cap
+        layout.Controls.Add(UiFactory.SectionCaption("Battery Care (ASUS 0x00120057)"), 0, 5);
 
-        // Section 4: Battery Care Charge Limit Card (0x00120057)
         var batteryCard = new RoundedCardPanel
         {
             Dock = DockStyle.Top,
-            Height = 76,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = new Padding(0, 0, 0, 8)
         };
-
-        var batTitle = new Label
+        var batLayout = new TableLayoutPanel
         {
-            Text = "Battery Health Charge Limit (ASUS 0x00120057)",
-            Font = Theme.FontSubheading,
-            ForeColor = Theme.TextPrimary,
-            BackColor = Theme.BgCard,
+            Dock = DockStyle.Top,
             AutoSize = true,
-            Location = new Point(14, 14)
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Theme.BgCard
         };
+        batLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        batLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        _batteryStatusLabel = new Label
+        var batTextStack = new TableLayoutPanel
         {
-            Text = "Protects your 77 Wh Li-Po battery when docked on USB-C PD",
-            Font = Theme.FontSmall,
-            ForeColor = Theme.TextSecondary,
-            BackColor = Theme.BgCard,
+            Dock = DockStyle.Fill,
             AutoSize = true,
-            Location = new Point(14, 38)
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            BackColor = Theme.BgCard
         };
+        batTextStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        batTextStack.Controls.Add(UiFactory.Heading("Battery Health Charge Limit"), 0, 0);
+        _batteryStatusLabel = UiFactory.Description("Protects your 77 Wh Li-Po battery longevity when docked on USB-C PD.");
+        _batteryStatusLabel.Margin = new Padding(0);
+        batTextStack.Controls.Add(_batteryStatusLabel, 0, 1);
 
         var btnFlow = new FlowLayoutPanel
         {
             FlowDirection = FlowDirection.LeftToRight,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
             BackColor = Theme.BgCard,
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(540, 21)
+            Anchor = AnchorStyles.Right | AnchorStyles.Top,
+            Margin = new Padding(12, 4, 0, 0)
         };
 
         foreach (int limit in new[] { 60, 80, 100 })
@@ -190,22 +192,17 @@ public sealed class DashboardPanel : UserControl
             int cap = limit;
             var btn = new ZenButton($"{limit}%", primary: false, Theme.AccentEmerald)
             {
-                Width = 68,
-                Height = 32,
-                Margin = new Padding(4, 0, 0, 0)
+                MinimumSize = new Size(68, 34),
+                Margin = new Padding(6, 0, 0, 0)
             };
             btn.Click += (_, _) => BatteryLimitSelected?.Invoke(this, cap);
             _batteryLimitButtons[limit] = btn;
             btnFlow.Controls.Add(btn);
         }
 
-        batteryCard.Controls.Add(batTitle);
-        batteryCard.Controls.Add(_batteryStatusLabel);
-        batteryCard.Controls.Add(btnFlow);
-        batteryCard.Resize += (_, _) =>
-        {
-            btnFlow.Location = new Point(Math.Max(310, batteryCard.Width - btnFlow.Width - 16), 21);
-        };
+        batLayout.Controls.Add(batTextStack, 0, 0);
+        batLayout.Controls.Add(btnFlow, 1, 0);
+        batteryCard.Controls.Add(batLayout);
 
         layout.Controls.Add(batteryCard, 0, 6);
         Controls.Add(layout);
@@ -227,8 +224,8 @@ public sealed class DashboardPanel : UserControl
             btn.Enabled = supported;
         }
         _batteryStatusLabel.Text = supported
-            ? $"Active charge cap: {percent}% · Helps preserve 77 Wh battery longevity on AC"
-            : "Endpoint 0x00120057 not reported by current firmware";
+            ? $"Active charge cap: {percent}% · Helps preserve 77 Wh battery longevity on AC."
+            : "Endpoint 0x00120057 not reported by current firmware.";
     }
 
     public void SetStatusBanner(string text, Color? accentColor = null)
@@ -259,7 +256,5 @@ public sealed class DashboardPanel : UserControl
             ? (snap.BatteryRateWatts.Value > 0 ? $"+{snap.BatteryRateWatts:F1} W charging" : $"{snap.BatteryRateWatts:F1} W draw")
             : (snap.OnAcPower ? "Plugged in (AC)" : "On Battery");
         _powerTile.UpdateMetric(batMain, rateStr, snap.OnAcPower ? Theme.AccentEmerald : Theme.AccentAmber);
-
-        _chart.PushSample(snap.CpuTempC, snap.PrimaryFanRpm);
     }
 }
