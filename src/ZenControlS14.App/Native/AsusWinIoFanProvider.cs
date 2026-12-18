@@ -50,10 +50,13 @@ public sealed class AsusWinIoFanProvider : IDisposable
     public string? DiscoveredDllPath { get; private set; }
     public string? DiscoveredDllVersion { get; private set; }
     public int DetectedFanCount { get; private set; }
-    public string StatusNote { get; private set; } = "Not initialized";
+    public string StatusNote { get; private set; } = "Pending probe";
+    private bool _initialized;
 
-    public AsusWinIoFanProvider()
+    public void Initialize()
     {
+        if (_initialized || _disposed) return;
+        _initialized = true;
         TryInitializeWinIo();
     }
 

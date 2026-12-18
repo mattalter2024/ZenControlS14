@@ -143,40 +143,56 @@ public static class Theme
     public static Color SecondaryButtonHoverBg => _current.SecondaryButtonHoverBg;
     public static Color TooltipBg => _current.TooltipBg;
 
-    private static string ResolveFontFamily(params string[] preferred)
+    private static Font CreateSafeFont(float size, FontStyle style, params string[] preferredFamilies)
     {
-        try
+        foreach (string familyName in preferredFamilies)
         {
-            using var installed = new System.Drawing.Text.InstalledFontCollection();
-            var names = new HashSet<string>(installed.Families.Select(f => f.Name), StringComparer.OrdinalIgnoreCase);
-            foreach (string candidate in preferred)
+            try
             {
-                if (names.Contains(candidate))
-                    return candidate;
+                using var family = new FontFamily(familyName);
+                if (family.IsStyleAvailable(style))
+                    return new Font(familyName, size, style);
+            }
+            catch
+            {
+                // Font family not installed or GDI+ cannot instantiate this style
             }
         }
-        catch { }
-        return preferred[^1];
+
+        // Fallback to any available style on Segoe UI or the OS default UI font
+        try
+        {
+            using var fallback = new FontFamily("Segoe UI");
+            FontStyle safeStyle = fallback.IsStyleAvailable(style) ? style : FontStyle.Regular;
+            return new Font("Segoe UI", size, safeStyle);
+        }
+        catch
+        {
+            var sys = SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont;
+            return new Font(sys.FontFamily, size, FontStyle.Regular);
+        }
     }
 
-    private static readonly string UiDisplayFamily = ResolveFontFamily("Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI");
-    private static readonly string UiTextFamily = ResolveFontFamily("Segoe UI Variable Text", "Segoe UI");
-    private static readonly string MonoFamily = ResolveFontFamily("Cascadia Mono", "Consolas");
+    private static readonly string[] DisplayRegularFamilies = ["Segoe UI Variable Display", "Segoe UI"];
+    private static readonly string[] DisplayBoldFamilies = ["Segoe UI Variable Display", "Segoe UI"];
+    private static readonly string[] TextRegularFamilies = ["Segoe UI Variable Text", "Segoe UI"];
+    private static readonly string[] TextBoldFamilies = ["Segoe UI Variable Text", "Segoe UI"];
+    private static readonly string[] MonoFamilies = ["Cascadia Mono", "Consolas", "Courier New"];
 
-    // Spacious Windows 11 Fluent typography scale — crisp and effortlessly readable at 100%..200% DPI
-    public static readonly Font FontBrand = new(UiDisplayFamily, 13.5f, FontStyle.Bold);
-    public static readonly Font FontHeading = new(UiDisplayFamily, 12f, FontStyle.Bold);
-    public static readonly Font FontSubheading = new(UiTextFamily, 10.5f, FontStyle.Bold);
-    public static readonly Font FontBody = new(UiTextFamily, 10f, FontStyle.Regular);
-    public static readonly Font FontSmall = new(UiTextFamily, 9.25f, FontStyle.Regular);
-    public static readonly Font FontCaptionBold = new(UiTextFamily, 8.75f, FontStyle.Bold);
-    public static readonly Font FontMetric = new(UiDisplayFamily, 20.5f, FontStyle.Bold);
-    public static readonly Font FontTab = new(UiTextFamily, 9.75f, FontStyle.Regular);
-    public static readonly Font FontTabActive = new(UiTextFamily, 9.75f, FontStyle.Bold);
-    public static readonly Font FontButton = new(UiTextFamily, 9.5f, FontStyle.Regular);
-    public static readonly Font FontButtonBold = new(UiTextFamily, 9.5f, FontStyle.Bold);
-    public static readonly Font FontMono = new(MonoFamily, 9.5f, FontStyle.Regular);
-    public static readonly Font FontMonoBold = new(MonoFamily, 10.25f, FontStyle.Bold);
+    // Spacious Windows 11 Fluent typography scale — verified GDI+-safe at 100%..200% DPI
+    public static readonly Font FontBrand = CreateSafeFont(13.5f, FontStyle.Bold, DisplayBoldFamilies);
+    public static readonly Font FontHeading = CreateSafeFont(12f, FontStyle.Bold, DisplayBoldFamilies);
+    public static readonly Font FontSubheading = CreateSafeFont(10.5f, FontStyle.Bold, TextBoldFamilies);
+    public static readonly Font FontBody = CreateSafeFont(10f, FontStyle.Regular, TextRegularFamilies);
+    public static readonly Font FontSmall = CreateSafeFont(9.25f, FontStyle.Regular, TextRegularFamilies);
+    public static readonly Font FontCaptionBold = CreateSafeFont(8.75f, FontStyle.Bold, TextBoldFamilies);
+    public static readonly Font FontMetric = CreateSafeFont(20.5f, FontStyle.Bold, DisplayBoldFamilies);
+    public static readonly Font FontTab = CreateSafeFont(9.75f, FontStyle.Regular, TextRegularFamilies);
+    public static readonly Font FontTabActive = CreateSafeFont(9.75f, FontStyle.Bold, TextBoldFamilies);
+    public static readonly Font FontButton = CreateSafeFont(9.5f, FontStyle.Regular, TextRegularFamilies);
+    public static readonly Font FontButtonBold = CreateSafeFont(9.5f, FontStyle.Bold, TextBoldFamilies);
+    public static readonly Font FontMono = CreateSafeFont(9.5f, FontStyle.Regular, MonoFamilies);
+    public static readonly Font FontMonoBold = CreateSafeFont(10.25f, FontStyle.Bold, MonoFamilies);
 
     public static Color AccentForMode(ThermalMode mode) => mode switch
     {

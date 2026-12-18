@@ -859,7 +859,7 @@ public sealed class WrappingLabel : Label
     {
         if (Parent is null) return;
         int avail = Parent.ClientSize.Width - Parent.Padding.Horizontal - Margin.Horizontal - 8;
-        if (avail > 140)
+        if (avail > 140 && MaximumSize.Width != avail)
             MaximumSize = new Size(avail, 0);
     }
 }

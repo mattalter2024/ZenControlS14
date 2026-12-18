@@ -115,11 +115,14 @@ public sealed class AsusEcHidFanProvider : IDisposable
 
     public bool IsReady { get; private set; }
     public int DetectedFanCount { get; private set; }
-    public string StatusNote { get; private set; } = "Not detected";
+    public string StatusNote { get; private set; } = "Pending probe";
     public IReadOnlyList<string> DiscoveredAsusHidDevices { get; private set; } = [];
+    private bool _initialized;
 
-    public AsusEcHidFanProvider()
+    public void Initialize()
     {
+        if (_initialized || _disposed) return;
+        _initialized = true;
         TryInitialize();
     }
 
@@ -146,7 +149,7 @@ public sealed class AsusEcHidFanProvider : IDisposable
                         break;
 
                     SetupDiGetDeviceInterfaceDetail(devInfo, ref iface, IntPtr.Zero, 0, out uint reqSize, IntPtr.Zero);
-                    if (reqSize == 0 || reqSize > 4096) continue;
+                    if (reqSize < 8 || reqSize > 4096) continue;
 
                     IntPtr detailBuf = Marshal.AllocHGlobal((int)reqSize);
                     try

@@ -53,6 +53,15 @@ jobs:
             ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
             Set-Content -Path release-assets/SHA256SUMS.txt
 
+      - name: Smoke-test Windows executables (--self-test)
+        shell: pwsh
+        run: |
+          $p1 = Start-Process -FilePath "release-out/standalone/ZenControlS14.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($p1.ExitCode -ne 0) { throw "Standalone EXE --self-test failed with exit code $($p1.ExitCode)" }
+          $p2 = Start-Process -FilePath "release-out/lite/ZenControlS14.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { throw "Lite EXE --self-test failed with exit code $($p2.ExitCode)" }
+          Write-Host "Both standalone and lite Windows executables passed --self-test cleanly!"
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

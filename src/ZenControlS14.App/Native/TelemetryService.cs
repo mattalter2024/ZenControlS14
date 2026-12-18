@@ -94,16 +94,27 @@ public sealed class TelemetryService : IDisposable
         public uint CurrentIdleState;
     }
 
+    private bool _providersInitialized;
+
     public TelemetryService(AsusAcpiProtocol acpi, IWindowsPowerController power)
     {
         _acpi = acpi;
         _power = power;
+        _ecHidFans = new AsusEcHidFanProvider();
+        _winIoFans = new AsusWinIoFanProvider();
+    }
+
+    public void InitializeProviders()
+    {
+        if (_providersInitialized) return;
+        _providersInitialized = true;
+
         if (_acpi.IsConnected && !_acpi.IsSimulated)
         {
             try { _acpi.DeviceInit(); } catch { }
+            try { _ecHidFans.Initialize(); } catch { }
+            try { _winIoFans.Initialize(); } catch { }
         }
-        _ecHidFans = new AsusEcHidFanProvider();
-        _winIoFans = new AsusWinIoFanProvider();
         InitCpuPowerCounterAsync();
     }
 

@@ -393,12 +393,29 @@ public sealed class MainForm : Form
         Shown += async (_, _) =>
         {
             DarkTitleBar.Apply(Handle, Theme.IsDark);
+            FitWindowToScreen();
             await InitializeHardwareAsync();
             if (startMinimizedArg || _config.StartMinimizedToTray)
             {
                 Hide();
             }
         };
+    }
+
+    private void FitWindowToScreen()
+    {
+        try
+        {
+            var area = Screen.FromControl(this).WorkingArea;
+            int maxW = Math.Max(MinimumSize.Width, (int)(area.Width * 0.92));
+            int maxH = Math.Max(MinimumSize.Height, (int)(area.Height * 0.92));
+            if (Width > maxW || Height > maxH)
+            {
+                Size = new Size(Math.Min(Width, maxW), Math.Min(Height, maxH));
+                CenterToScreen();
+            }
+        }
+        catch { }
     }
 
     private static bool ResolveIsDark(AppThemeMode mode) => mode switch
@@ -479,6 +496,7 @@ public sealed class MainForm : Form
             }
         };
 
+        await Task.Run(() => _telemetryService.InitializeProviders());
         var identity = await Task.Run(TelemetryService.QuerySystemIdentity);
         _capabilities = await Task.Run(() => _acpi.ProbeCapabilities(identity.Model, identity.Processor, identity.BiosVersion));
 
@@ -716,6 +734,19 @@ public sealed class MainForm : Form
         Activate();
     }
 
+    private bool _cleanedUp;
+
+    private void CleanupResources()
+    {
+        if (_cleanedUp) return;
+        _cleanedUp = true;
+        try { _telemetryTimer.Stop(); _telemetryTimer.Dispose(); } catch { }
+        try { SystemEvents.PowerModeChanged -= OnSystemPowerModeChanged; } catch { }
+        try { _trayIcon.Visible = false; _trayIcon.Dispose(); } catch { }
+        try { _telemetryService.Dispose(); } catch { }
+        try { _acpi.Dispose(); } catch { }
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (!_forceExit && _config.MinimizeToTrayOnClose && e.CloseReason == CloseReason.UserClosing)
@@ -725,12 +756,14 @@ public sealed class MainForm : Form
             return;
         }
 
-        _telemetryTimer.Stop();
-        SystemEvents.PowerModeChanged -= OnSystemPowerModeChanged;
-        _trayIcon.Visible = false;
-        _trayIcon.Dispose();
-        _telemetryService.Dispose();
-        _acpi.Dispose();
+        CleanupResources();
         base.OnFormClosing(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            CleanupResources();
+        base.Dispose(disposing);
     }
 }
