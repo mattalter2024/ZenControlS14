@@ -54,14 +54,14 @@ public sealed class LiveMonitorPanel : UserControl
             ("aux_temp", "Secondary / Aux Temp"),
             ("fan1", "Primary Fan 1 (CPU)"),
             ("fan2", "Secondary Fan 2 (Aux)"),
-            ("mode", "Active Windows Power Mode")
+            ("fan_src", "Fan RPM Sensor Source")
         ], new Padding(0, 0, 8, 0)), 0, 0);
 
         bottomGrid.Controls.Add(BuildSensorCard("CPU & Power Telemetry", [
             ("cpu_watts", "CPU Package Power (EMI RAPL)"),
             ("cpu_clock", "Live Peak CPU Frequency"),
             ("cpu_load", "Total CPU Utilization"),
-            ("cpu_boost", "Windows CPU Boost Policy"),
+            ("cpu_boost", "Windows Power / CPU Boost"),
             ("battery", "Battery State & Rate")
         ], new Padding(8, 0, 0, 0)), 1, 0);
 
@@ -84,8 +84,8 @@ public sealed class LiveMonitorPanel : UserControl
             RowCount = rows.Length + 1,
             BackColor = Theme.BgCard
         };
-        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60f));
-        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
+        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
+        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
         tbl.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var hdr = UiFactory.Heading(title);
@@ -137,12 +137,13 @@ public sealed class LiveMonitorPanel : UserControl
         SetVal("aux_temp", snap.SecondaryTempC.HasValue ? $"{snap.SecondaryTempC:F1} °C" : "N/A", Theme.TextPrimary);
         SetVal("fan1", snap.PrimaryFanRpm.HasValue ? $"{snap.PrimaryFanRpm:N0} RPM" : "-- RPM", Theme.AccentCyan);
         SetVal("fan2", snap.SecondaryFanRpm.HasValue ? $"{snap.SecondaryFanRpm:N0} RPM" : "-- RPM", Theme.AccentViolet);
-        SetVal("mode", snap.ActiveWindowsPowerMode ?? "--", Theme.TextPrimary);
+        SetVal("fan_src", snap.FanSensorSource ?? "--", snap.FanSensorSource == "Unavailable" ? Theme.AccentAmber : Theme.AccentEmerald);
 
         SetVal("cpu_watts", snap.CpuPackageWatts.HasValue ? $"{snap.CpuPackageWatts:F1} W" : "N/A", Theme.AccentAmber);
         SetVal("cpu_clock", snap.CpuClockMhz.HasValue ? $"{snap.CpuClockMhz / 1000.0:F2} GHz ({snap.CpuClockMhz} MHz)" : "--", Theme.TextPrimary);
         SetVal("cpu_load", snap.CpuUsagePercent.HasValue ? $"{snap.CpuUsagePercent:F1}%" : "--", Theme.TextPrimary);
-        SetVal("cpu_boost", snap.ActiveCpuBoost?.ToString() ?? "--", Theme.TextSecondary);
+        string boostStr = snap.ActiveCpuBoost.HasValue ? $"{snap.ActiveWindowsPowerMode} · {snap.ActiveCpuBoost}" : (snap.ActiveWindowsPowerMode ?? "--");
+        SetVal("cpu_boost", boostStr, Theme.TextSecondary);
 
         string batStr = snap.BatteryPercent.HasValue ? $"{snap.BatteryPercent}%" : (snap.OnAcPower ? "AC" : "DC");
         if (snap.BatteryRateWatts.HasValue && Math.Abs(snap.BatteryRateWatts.Value) >= 0.2)

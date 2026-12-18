@@ -10,8 +10,20 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        using var mutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool createdNew);
-        if (!createdNew)
+        bool isRestarting = args.Any(a => a.Equals("--restarting", StringComparison.OrdinalIgnoreCase));
+        bool acquired = false;
+
+        using var mutex = new Mutex(initiallyOwned: false, SingleInstanceMutexName);
+        try
+        {
+            acquired = mutex.WaitOne(isRestarting ? 5000 : 0, exitContext: false);
+        }
+        catch (AbandonedMutexException)
+        {
+            acquired = true;
+        }
+
+        if (!acquired)
         {
             MessageBox.Show(
                 "ZenControl S14 is already running in the system tray.",
@@ -21,8 +33,15 @@ internal static class Program
             return;
         }
 
-        ApplicationConfiguration.Initialize();
-        bool startMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
-        Application.Run(new MainForm(startMinimized));
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            bool startMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
+            Application.Run(new MainForm(startMinimized));
+        }
+        finally
+        {
+            mutex.ReleaseMutex();
+        }
     }
 }

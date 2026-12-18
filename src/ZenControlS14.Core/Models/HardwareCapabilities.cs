@@ -26,6 +26,15 @@ public sealed class HardwareCapabilities
     public bool SupportsAcpiFppt { get; set; }            // 0x001200C1 (fPPT)
     public bool SupportsIntelCoreConfig { get; set; }     // 0x001200D2
 
+    // Extended Fan RPM Diagnostics
+    public bool SupportsAsusWinIo { get; set; }
+    public string? AsusWinIoPath { get; set; }
+    public int AsusWinIoFanCount { get; set; }
+    public string FanSensorSource { get; set; } = "Probing...";
+    public bool IsAdministrator { get; set; }
+    public int RawAcpiFan1 { get; set; } = -1;
+    public int RawAcpiFan2 { get; set; } = -1;
+
     public string ActiveModeEndpointName =>
         SupportsVivoThermalMode ? "Zenbook / VivoBook (0x00110019)" :
         SupportsRogThermalMode ? "ASUS Thermal Policy (0x00120075)" :

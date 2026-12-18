@@ -444,8 +444,27 @@ public sealed class MainForm : Form
 
     private async Task InitializeHardwareAsync()
     {
+        _diagnosticsPanel.RestartAsAdminRequested += (_, _) =>
+        {
+            if (AsusWinIoFanProvider.RestartAsAdministrator(Application.ExecutablePath))
+            {
+                _forceExit = true;
+                Close();
+            }
+        };
+
         var identity = await Task.Run(TelemetryService.QuerySystemIdentity);
         _capabilities = await Task.Run(() => _acpi.ProbeCapabilities(identity.Model, identity.Processor, identity.BiosVersion));
+
+        // Capture one initial telemetry sample to resolve multi-source fan RPM provider
+        var firstSnap = await Task.Run(() => _telemetryService.Capture());
+        _capabilities.IsAdministrator = AsusWinIoFanProvider.IsRunningAsAdministrator();
+        _capabilities.SupportsAsusWinIo = _telemetryService.WinIoFans.IsWinIoReady;
+        _capabilities.AsusWinIoPath = _telemetryService.WinIoFans.DiscoveredDllPath;
+        _capabilities.AsusWinIoFanCount = _telemetryService.WinIoFans.DetectedFanCount;
+        _capabilities.FanSensorSource = firstSnap.FanSensorSource ?? _telemetryService.LastFanSensorSource;
+        _capabilities.RawAcpiFan1 = _acpi.GetFanRpmRaw(FanChannel.PrimaryCpu);
+        _capabilities.RawAcpiFan2 = _acpi.GetFanRpmRaw(FanChannel.SecondaryAux);
 
         var hwMode = _acpi.GetThermalMode();
         if (hwMode.HasValue)
@@ -457,7 +476,7 @@ public sealed class MainForm : Form
 
         _smartFan.SyncExternalMode(_config.ActiveMode);
 
-        _diagnosticsPanel.Bind(_acpi, _capabilities);
+        _diagnosticsPanel.Bind(_acpi, _capabilities, _telemetryService.WinIoFans.StatusNote);
         _automationPanel.LoadConfig(_config);
         _dashboardPanel.SetActiveMode(_config.ActiveMode);
         _dashboardPanel.SetBatteryLimit(_config.BatteryChargeLimitPercent, _capabilities.SupportsBatteryLimit);
@@ -476,9 +495,14 @@ public sealed class MainForm : Form
         {
             _headerAcpiStatus.Text = "ATKACPI: Connected";
             _headerAcpiStatus.ForeColor = Theme.AccentEmerald;
+
+            string fanNote = _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsAdministrator
+                ? " · Fan RPM unavailable (open Diagnostics → Restart as Administrator)"
+                : $" · Fans: {_capabilities.FanSensorSource}";
+
             _dashboardPanel.SetStatusBanner(
-                $"Connected to {_capabilities.SystemModel} ({_capabilities.ActiveModeEndpointName}) · BIOS {_capabilities.BiosVersion}",
-                Theme.AccentEmerald);
+                $"Connected to {_capabilities.SystemModel} ({_capabilities.ActiveModeEndpointName}) · BIOS {_capabilities.BiosVersion}{fanNote}",
+                _capabilities.FanSensorSource == "Unavailable" ? Theme.AccentAmber : Theme.AccentEmerald);
         }
 
         await PollTelemetryAsync();

@@ -21,6 +21,7 @@ public sealed class DiagnosticsPanel : UserControl
     // Sub-tab 1: Capabilities
     private readonly Panel _capsPage;
     private readonly Label _identityLabel;
+    private readonly ZenButton _btnRestartAdmin;
     private readonly ListView _capsList;
 
     // Sub-tab 2: Endpoint Scanner
@@ -36,6 +37,8 @@ public sealed class DiagnosticsPanel : UserControl
     private HardwareCapabilities? _caps;
     private IReadOnlyList<AcpiScanEntry> _lastEntries = [];
     private CancellationTokenSource? _scanCts;
+
+    public event EventHandler? RestartAsAdminRequested;
 
     public DiagnosticsPanel()
     {
@@ -74,10 +77,11 @@ public sealed class DiagnosticsPanel : UserControl
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 3,
+            RowCount = 4,
             BackColor = Theme.BgCard
         };
         capLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        capLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         capLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         capLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         capLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
@@ -85,6 +89,22 @@ public sealed class DiagnosticsPanel : UserControl
         capLayout.Controls.Add(UiFactory.Heading("UX5406AA Hardware Identity & Probed ATKACPI Matrix"), 0, 0);
         _identityLabel = UiFactory.Description("Detecting system model, processor, and BIOS...", ThemeRole.AccentCyan);
         capLayout.Controls.Add(_identityLabel, 0, 1);
+
+        var capTools = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = Theme.BgCard,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        _btnRestartAdmin = new ZenButton("Restart as Administrator (unlocks AsusWinIO64 Fan RPM)", primary: true, () => Theme.AccentAmber)
+        {
+            Margin = new Padding(0, 0, 8, 4)
+        };
+        _btnRestartAdmin.Click += (_, _) => RestartAsAdminRequested?.Invoke(this, EventArgs.Empty);
+        capTools.Controls.Add(_btnRestartAdmin);
+        capLayout.Controls.Add(capTools, 0, 2);
 
         _capsList = new ListView
         {
@@ -97,10 +117,10 @@ public sealed class DiagnosticsPanel : UserControl
             Font = Theme.FontMono,
             Dock = DockStyle.Fill
         };
-        _capsList.Columns.Add("Capability", 310);
-        _capsList.Columns.Add("Endpoint", 190);
-        _capsList.Columns.Add("Status", 220);
-        capLayout.Controls.Add(_capsList, 0, 2);
+        _capsList.Columns.Add("Capability", 280);
+        _capsList.Columns.Add("Endpoint / Driver", 200);
+        _capsList.Columns.Add("Status / Raw Value", 360);
+        capLayout.Controls.Add(_capsList, 0, 3);
         _capsPage.Controls.Add(capLayout);
 
         // --- Sub-tab 2: Endpoint Scanner ---
@@ -179,7 +199,7 @@ public sealed class DiagnosticsPanel : UserControl
         ThemeApplicator.ApplyRecursive(_capsPage);
         ThemeApplicator.ApplyRecursive(_scannerPage);
         foreach (ListViewItem item in _capsList.Items)
-            item.ForeColor = item.SubItems[2].Text == "Supported" ? Theme.AccentEmerald : Theme.TextMuted;
+            item.ForeColor = item.Tag is bool ok && ok ? Theme.AccentEmerald : Theme.TextMuted;
         foreach (ListViewItem item in _scanList.Items)
             item.ForeColor = Theme.TextPrimary;
     }
@@ -192,7 +212,7 @@ public sealed class DiagnosticsPanel : UserControl
         _subHost.ResumeLayout();
     }
 
-    public void Bind(AsusAcpiProtocol acpi, HardwareCapabilities caps)
+    public void Bind(AsusAcpiProtocol acpi, HardwareCapabilities caps, string winIoStatusNote)
     {
         _acpi = acpi;
         _caps = caps;
@@ -201,12 +221,19 @@ public sealed class DiagnosticsPanel : UserControl
             ? @"SIMULATED (\\.\ATKACPI not found)"
             : (caps.AcpiConnected ? @"CONNECTED (\\.\ATKACPI)" : "DISCONNECTED");
 
-        _identityLabel.Text = $"Model: {caps.SystemModel}   |   CPU: {caps.ProcessorName}   |   BIOS: {caps.BiosVersion}   |   ACPI: {conn}";
+        _identityLabel.Text =
+            $"Model: {caps.SystemModel}   |   CPU: {caps.ProcessorName}   |   BIOS: {caps.BiosVersion}\n" +
+            $"ACPI: {conn}   |   Elevated: {(caps.IsAdministrator ? "Administrator" : "Standard User")}   |   Fan Source: {caps.FanSensorSource}";
+
+        _btnRestartAdmin.Visible = !caps.IsAdministrator;
 
         _capsList.Items.Clear();
         AddCapRow("Thermal Mode Control", caps.ActiveModeEndpointName, caps.SupportsVivoThermalMode || caps.SupportsRogThermalMode);
-        AddCapRow("Primary CPU Fan RPM", "0x00110013", caps.SupportsPrimaryFanRpm);
-        AddCapRow("Secondary Aux Fan RPM", "0x00110014", caps.SupportsSecondaryFanRpm);
+        AddCapRow("Primary CPU Fan RPM (ATKACPI)", "0x00110013", caps.SupportsPrimaryFanRpm,
+            caps.SupportsPrimaryFanRpm ? $"Supported (raw=0x{caps.RawAcpiFan1:X})" : $"Not reported (raw={caps.RawAcpiFan1})");
+        AddCapRow("Secondary Aux Fan RPM (ATKACPI)", "0x00110014", caps.SupportsSecondaryFanRpm,
+            caps.SupportsSecondaryFanRpm ? $"Supported (raw=0x{caps.RawAcpiFan2:X})" : $"Not reported (raw={caps.RawAcpiFan2})");
+        AddCapRow("ASUS System Analysis Fan Driver", "AsusWinIO64.dll", caps.SupportsAsusWinIo, winIoStatusNote);
         AddCapRow("Custom CPU Fan Curve (16B)", "0x00110024", caps.SupportsCustomCpuFanCurve);
         AddCapRow("Custom Aux Fan Curve (16B)", "0x00110025", caps.SupportsCustomAuxFanCurve);
         AddCapRow("2026 Fan Hysteresis", "0x00110034", caps.SupportsFanHysteresis);
@@ -216,11 +243,12 @@ public sealed class DiagnosticsPanel : UserControl
         AddCapRow("ACPI Short-Burst Power (PL2 / sPPT)", "0x001200A0", caps.SupportsAcpiPl2);
     }
 
-    private void AddCapRow(string label, string endpoint, bool supported)
+    private void AddCapRow(string label, string endpoint, bool supported, string? customStatus = null)
     {
         var item = new ListViewItem(label);
         item.SubItems.Add(endpoint);
-        item.SubItems.Add(supported ? "Supported" : "Not reported");
+        item.SubItems.Add(customStatus ?? (supported ? "Supported" : "Not reported"));
+        item.Tag = supported;
         item.ForeColor = supported ? Theme.AccentEmerald : Theme.TextMuted;
         _capsList.Items.Add(item);
     }

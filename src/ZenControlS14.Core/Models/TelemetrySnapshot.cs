@@ -24,5 +24,6 @@ public sealed record TelemetrySnapshot
 
     public string? ActiveWindowsPowerMode { get; init; }
     public CpuBoostMode? ActiveCpuBoost { get; init; }
+    public string? FanSensorSource { get; init; }
     public bool IsSimulated { get; init; }
 }

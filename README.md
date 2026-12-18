@@ -16,8 +16,8 @@ It communicates directly with ASUS's preinstalled signed kernel driver (`\\.\ATK
   - **Performance** (`2`) — ~28 W sustained, ~45 dBA, full sustained load
   - **Full-Speed** (`3`) — maximum dual-fan vapor-chamber airflow
 - **Live Hardware Telemetry & Dedicated Live Monitor Tab**:
-  - CPU & Secondary ACPI temperatures (`0x00120094` / `0x00120097` + Windows Thermal Zone fallback)
-  - Dual-Fan live RPM (`0x00110013` CPU fan & `0x00110014` secondary fan)
+  - CPU & Secondary ACPI temperatures (`0x00120094` / `0x00120097` + `AsusWinIO64` + Windows Thermal Zone fallback)
+  - Multi-source Dual-Fan live RPM: `ATKACPI` (`0x00110013` / `0x00110014`, supporting both 100-RPM ticks and direct RPM), automatic discovery of ASUS's preinstalled `AsusWinIO64.dll` (`HealthyTable_FanRPM`), and `root\wmi` `AsusAtkWmi_WMNB` fallback
   - Live Intel RAPL CPU Package Wattage via Windows 11 Energy Meter Interface (`RAPL_Package0_PKG`)
   - Live CPU clock (MHz via `CallNtPowerInformation`), CPU load %, and battery charge/discharge wattage
   - Full-height rolling thermal & fan sparkline chart plus live sensor readout table

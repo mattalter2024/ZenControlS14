@@ -15,6 +15,10 @@ public sealed class TelemetryService : IDisposable
 {
     private readonly AsusAcpiProtocol _acpi;
     private readonly IWindowsPowerController _power;
+    private readonly AsusWinIoFanProvider _winIoFans;
+
+    public AsusWinIoFanProvider WinIoFans => _winIoFans;
+    public string LastFanSensorSource { get; private set; } = "Probing...";
 
     // CPU usage delta state
     private ulong _prevIdle;
@@ -90,6 +94,7 @@ public sealed class TelemetryService : IDisposable
     {
         _acpi = acpi;
         _power = power;
+        _winIoFans = new AsusWinIoFanProvider();
         InitCpuPowerCounterAsync();
     }
 
@@ -130,10 +135,43 @@ public sealed class TelemetryService : IDisposable
 
     public TelemetrySnapshot Capture()
     {
-        double? cpuTemp = _acpi.GetAcpiTemperature(secondary: false) ?? ReadFallbackCpuTemp();
-        double? auxTemp = _acpi.GetAcpiTemperature(secondary: true);
         int? fan1 = _acpi.GetFanRpm(FanChannel.PrimaryCpu);
         int? fan2 = _acpi.GetFanRpm(FanChannel.SecondaryAux);
+        string fanSource = (fan1.HasValue || fan2.HasValue)
+            ? (_acpi.IsSimulated ? "Simulated (UX5406AA)" : "ATKACPI (0x00110013/14)")
+            : "Unavailable";
+
+        if (!_acpi.IsSimulated && (!fan1.HasValue || !fan2.HasValue))
+        {
+            if (_winIoFans.IsWinIoReady)
+            {
+                var (w1, w2) = _winIoFans.ReadWinIoFans();
+                if (!fan1.HasValue && w1.HasValue) fan1 = w1;
+                if (!fan2.HasValue && w2.HasValue) fan2 = w2;
+                if (w1.HasValue || w2.HasValue)
+                    fanSource = fanSource == "Unavailable"
+                        ? "AsusWinIO64 (HealthyTable)"
+                        : "ATKACPI + AsusWinIO64";
+            }
+
+            if (!fan1.HasValue && !fan2.HasValue)
+            {
+                var (m1, m2) = _winIoFans.ReadWmiFans();
+                if (m1.HasValue || m2.HasValue)
+                {
+                    fan1 = m1;
+                    fan2 = m2;
+                    fanSource = "ASUS WMI (AsusAtkWmi_WMNB)";
+                }
+            }
+        }
+
+        LastFanSensorSource = fanSource;
+
+        double? cpuTemp = _acpi.GetAcpiTemperature(secondary: false)
+                          ?? (!_acpi.IsSimulated ? _winIoFans.ReadWinIoCpuTemp() : null)
+                          ?? ReadFallbackCpuTemp();
+        double? auxTemp = _acpi.GetAcpiTemperature(secondary: true);
         double? cpuLoad = ReadCpuUsagePercent();
         int? cpuClock = ReadCpuClockMhz();
         double? cpuWatts = ReadCpuPackageWatts();
@@ -182,6 +220,7 @@ public sealed class TelemetryService : IDisposable
             IsCharging = charging,
             ActiveWindowsPowerMode = WindowsPowerService.FormatPowerModeLabel(_power.GetActivePowerModeGuid()),
             ActiveCpuBoost = _power.GetCpuBoostMode(),
+            FanSensorSource = fanSource,
             IsSimulated = _acpi.IsSimulated
         };
     }
@@ -375,6 +414,7 @@ public sealed class TelemetryService : IDisposable
 
     public void Dispose()
     {
+        _winIoFans.Dispose();
         _cpuPowerCounter?.Dispose();
         _thermalZoneCounter?.Dispose();
     }

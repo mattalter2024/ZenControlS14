@@ -224,7 +224,10 @@ public sealed class AsusAcpiProtocol : IDisposable
     }
 
     /// <summary>
-    /// Reads fan speed in RPM (ASUS EC reports 100-RPM ticks). Returns null if sensor is unsupported.
+    /// Reads fan speed in RPM from ASUS ATKACPI (0x00110013 / 0x00110014).
+    /// Supports both standard ASUS 100-RPM ticks (0..120 => 0..12000 RPM) and
+    /// newer BIOS revisions that report direct raw RPM (121..15000).
+    /// Returns null only if the endpoint is genuinely unsupported (raw &lt; 0 or out-of-range).
     /// </summary>
     public int? GetFanRpm(FanChannel channel)
     {
@@ -234,11 +237,27 @@ public sealed class AsusAcpiProtocol : IDisposable
             : AsusAcpiConstants.CpuFanRpm;
 
         int raw = DeviceGet(endpoint);
-        int ticks = raw & 0xFFFF;
-        if (ticks > 120 || (ticks == 0 && raw < 0))
-            return null;
+        return DecodeFanRpmRaw(raw);
+    }
 
-        return ticks * 100;
+    public int GetFanRpmRaw(FanChannel channel)
+    {
+        if (!IsConnected) return -1;
+        uint endpoint = channel == FanChannel.SecondaryAux
+            ? AsusAcpiConstants.AuxFanRpm
+            : AsusAcpiConstants.CpuFanRpm;
+        return DeviceGet(endpoint);
+    }
+
+    public static int? DecodeFanRpmRaw(int raw)
+    {
+        if (raw < 0) return null;
+
+        int value = raw & 0xFFFF;
+        if (value == 0) return 0; // Fan stopped (0 RPM idle)
+        if (value <= 120) return value * 100; // Standard ASUS 100-RPM ticks
+        if (value <= 15000) return value; // Direct RPM reported by newer EC/BIOS
+        return null;
     }
 
     /// <summary>

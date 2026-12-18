@@ -103,23 +103,26 @@ public sealed class AsusAcpiProtocolTests
     }
 
     [Fact]
-    public void FanRpm_DecodesHundredRpmTicks_AndRejectsInvalidValues()
+    public void FanRpm_DecodesTicksDirectRpmZeroAndRejectsInvalid()
     {
         using var transport = new RecordingTransport
         {
             Handler = (method, id, _) =>
             {
                 if (method == AsusAcpiConstants.MethodDsts && id == AsusAcpiConstants.CpuFanRpm)
-                    return ScalarResponse(32); // 3200 RPM
+                    return ScalarResponse(32); // 3200 RPM (100-RPM ticks)
                 if (method == AsusAcpiConstants.MethodDsts && id == AsusAcpiConstants.AuxFanRpm)
-                    return ScalarResponse(255); // Invalid (> 120)
+                    return ScalarResponse(2850); // Direct RPM reported by newer EC
                 return null;
             }
         };
         using var acpi = new AsusAcpiProtocol(transport);
 
         Assert.Equal(3200, acpi.GetFanRpm(FanChannel.PrimaryCpu));
-        Assert.Null(acpi.GetFanRpm(FanChannel.SecondaryAux));
+        Assert.Equal(2850, acpi.GetFanRpm(FanChannel.SecondaryAux));
+        Assert.Equal(0, AsusAcpiProtocol.DecodeFanRpmRaw(0));
+        Assert.Null(AsusAcpiProtocol.DecodeFanRpmRaw(-1));
+        Assert.Null(AsusAcpiProtocol.DecodeFanRpmRaw(20000));
     }
 
     [Fact]
