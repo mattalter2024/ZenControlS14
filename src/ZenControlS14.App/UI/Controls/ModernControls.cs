@@ -574,8 +574,30 @@ public sealed class ZenSlider : Control, IThemable
 
     public event EventHandler? ValueChanged;
 
-    public int Minimum { get => _min; set { _min = value; Value = Math.Clamp(_value, _min, _max); Invalidate(); } }
-    public int Maximum { get => _max; set { _max = Math.Max(_min + 1, value); Value = Math.Clamp(_value, _min, _max); Invalidate(); } }
+    public int Minimum
+    {
+        get => _min;
+        set
+        {
+            _min = value;
+            if (_max < _min) _max = _min;
+            Value = Math.Clamp(_value, _min, _max);
+            Invalidate();
+        }
+    }
+
+    public int Maximum
+    {
+        get => _max;
+        set
+        {
+            _max = value;
+            if (_min > _max) _min = _max;
+            Value = Math.Clamp(_value, _min, _max);
+            Invalidate();
+        }
+    }
+
     public int Step { get => _step; set => _step = Math.Max(1, value); }
 
     public int Value
@@ -583,12 +605,20 @@ public sealed class ZenSlider : Control, IThemable
         get => _value;
         set
         {
-            int clamped = Math.Clamp(value, _min, _max);
+            int clamped = _max >= _min ? Math.Clamp(value, _min, _max) : _min;
             if (_value == clamped) return;
             _value = clamped;
             Invalidate();
             ValueChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    public void SetRange(int min, int max, int value)
+    {
+        _min = min;
+        _max = Math.Max(min, max);
+        _value = Math.Clamp(value, _min, _max);
+        Invalidate();
     }
 
     public ZenSlider()
@@ -794,15 +824,13 @@ public sealed class SliderRow : TableLayoutPanel, IThemable
 
         _track = new ZenSlider
         {
-            Minimum = min,
-            Maximum = max,
             Step = Math.Max(1, tickFrequency == 5 || tickFrequency == 10 ? 1 : tickFrequency >= 100 ? 100 : 1),
-            Value = Math.Clamp(initial, min, max),
             Height = 32,
             Dock = DockStyle.Fill,
             BackColor = Theme.BgCard,
             Margin = new Padding(0, 0, 0, 2)
         };
+        _track.SetRange(min, max, initial);
 
         _track.ValueChanged += (_, _) =>
         {
