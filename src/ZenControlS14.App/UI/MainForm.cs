@@ -55,10 +55,11 @@ public sealed class MainForm : Form
         _config = _configStore.Load();
         Theme.SetDarkMode(ResolveIsDark(_config.ThemeMode));
 
+        AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = "ZenControl S14 — ASUS Zenbook S 14 (UX5406AA)";
-        Size = new Size(1000, 710);
-        MinimumSize = new Size(840, 580);
+        ClientSize = new Size(920, 660);
+        MinimumSize = new Size(760, 520);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Theme.BgWindow;
         ForeColor = Theme.TextPrimary;
@@ -98,7 +99,7 @@ public sealed class MainForm : Form
             RowCount = 1,
             BackColor = Theme.BgSidebar,
             Tag = ThemeRole.SidebarSurface,
-            Padding = new Padding(18, 10, 18, 8)
+            Padding = new Padding(16, 8, 16, 6)
         };
         headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
@@ -128,13 +129,13 @@ public sealed class MainForm : Form
 
         var brandSub = new Label
         {
-            Text = "UX5406AA · Panther Lake",
+            Text = "UX5406AA",
             Font = Theme.FontSmall,
             ForeColor = Theme.AccentCyan,
             BackColor = Theme.BgSidebar,
             Tag = ThemeRole.AccentCyan,
             AutoSize = true,
-            Margin = new Padding(0, 7, 0, 0)
+            Margin = new Padding(0, 6, 0, 0)
         };
 
         brandFlow.Controls.Add(brandTitle);
@@ -155,29 +156,27 @@ public sealed class MainForm : Form
         _headerModeBadge = new Label
         {
             Text = "Standard",
-            Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+            Font = Theme.FontButtonBold,
             ForeColor = Theme.AccentCyan,
             BackColor = Theme.BgCard,
-            Padding = new Padding(10, 5, 10, 5),
+            Padding = new Padding(8, 4, 8, 4),
             AutoSize = true,
             Margin = new Padding(0, 3, 10, 0)
         };
 
         _headerAcpiStatus = new Label
         {
-            Text = "Connecting ATKACPI...",
+            Text = "Connecting...",
             Font = Theme.FontSmall,
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgSidebar,
             AutoSize = true,
-            Margin = new Padding(0, 8, 12, 0)
+            Margin = new Padding(0, 7, 10, 0)
         };
 
         _btnThemeToggle = new ZenButton(Theme.IsDark ? "Light Mode" : "Dark Mode", primary: false)
         {
-            MinimumSize = new Size(98, 32),
-            Padding = new Padding(10, 3, 10, 3),
-            Margin = new Padding(0, 1, 0, 0)
+            Margin = new Padding(0)
         };
         _btnThemeToggle.Click += (_, _) =>
         {
@@ -193,14 +192,14 @@ public sealed class MainForm : Form
         headerBar.Controls.Add(new Panel { Height = 1, BackColor = Theme.BgSidebar, Tag = ThemeRole.SidebarSurface }, 1, 0);
         headerBar.Controls.Add(rightStatusFlow, 2, 0);
 
-        // --- Horizontal Section Tab Bar ---
+        // --- Single-Row Horizontal Section Tab Bar ---
         _tabBar = new ZenTabBar { Dock = DockStyle.Top };
         _tabBar.AddTab("overview", "Overview");
-        _tabBar.AddTab("monitor", "Live Monitor");
+        _tabBar.AddTab("monitor", "Monitor");
         _tabBar.AddTab("curves", "Fan Curves");
         _tabBar.AddTab("fantuning", "Fan Tuning");
-        _tabBar.AddTab("cpu", "CPU & Boost");
-        _tabBar.AddTab("power", "Power Limits");
+        _tabBar.AddTab("cpu", "CPU");
+        _tabBar.AddTab("power", "Power");
         _tabBar.AddTab("automation", "Automation");
         _tabBar.AddTab("diagnostics", "Diagnostics");
         _tabBar.TabSelected += (_, key) => ShowTabPanel(key);

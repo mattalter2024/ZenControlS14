@@ -1,11 +1,12 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Windows.Forms;
 using ZenControlS14.Core.Models;
 
 namespace ZenControlS14.App.UI;
 
 /// <summary>
-/// High-contrast Light (Scandinavian Ceramic) and Dark (Antrim OLED) palettes with boosted readability.
+/// High-contrast Light (Scandinavian Ceramic) and Dark (Antrim OLED) palettes.
 /// </summary>
 public sealed record ThemePalette(
     bool IsDark,
@@ -32,26 +33,46 @@ public sealed record ThemePalette(
     Color SecondaryButtonHoverBg,
     Color TooltipBg);
 
+/// <summary>
+/// DPI scaling helpers so custom-painted coordinates, padding, heights, and column widths
+/// match point-sized GDI+ fonts cleanly at 100%, 125%, 150%, 175%, and 200% Windows scaling.
+/// </summary>
+public static class Dpi
+{
+    public static float Factor(Control? c) => c is not null && c.DeviceDpi > 0 ? c.DeviceDpi / 96f : 1f;
+    public static int Scale(int logicalPx, Control? c) => (int)Math.Round(logicalPx * Factor(c));
+    public static float ScaleF(float logicalPx, Control? c) => logicalPx * Factor(c);
+
+    public static Padding Pad(int all, Control? c)
+    {
+        int s = Scale(all, c);
+        return new Padding(s);
+    }
+
+    public static Padding Pad(int left, int top, int right, int bottom, Control? c) =>
+        new(Scale(left, c), Scale(top, c), Scale(right, c), Scale(bottom, c));
+}
+
 public static class Theme
 {
     public static readonly ThemePalette LightPalette = new(
         IsDark: false,
-        BgWindow: Color.FromArgb(241, 245, 249),          // Soft slate-white canvas
-        BgSidebar: Color.FromArgb(255, 255, 255),         // Pure crisp white header & tab bar
-        BgCard: Color.FromArgb(255, 255, 255),            // Crisp white cards
-        BgCardHover: Color.FromArgb(238, 244, 250),       // Subtle cool hover
-        BgInput: Color.FromArgb(248, 250, 252),           // Clean plot/list surface
-        Border: Color.FromArgb(203, 213, 225),            // Clear slate hairline
+        BgWindow: Color.FromArgb(241, 245, 249),
+        BgSidebar: Color.FromArgb(255, 255, 255),
+        BgCard: Color.FromArgb(255, 255, 255),
+        BgCardHover: Color.FromArgb(238, 244, 250),
+        BgInput: Color.FromArgb(248, 250, 252),
+        Border: Color.FromArgb(203, 213, 225),
         BorderSubtle: Color.FromArgb(226, 232, 240),
         GridLine: Color.FromArgb(226, 232, 240),
-        TextPrimary: Color.FromArgb(15, 23, 42),          // Deep charcoal ink (WCAG AAA)
-        TextSecondary: Color.FromArgb(51, 65, 85),        // High-contrast slate
-        TextMuted: Color.FromArgb(71, 85, 105),           // Always legible muted slate
-        AccentCyan: Color.FromArgb(2, 132, 199),          // Deep sky blue
-        AccentEmerald: Color.FromArgb(5, 150, 105),       // Rich emerald
-        AccentAmber: Color.FromArgb(217, 119, 6),         // Rich readable amber
-        AccentCoral: Color.FromArgb(225, 29, 72),         // Crisp rose red
-        AccentViolet: Color.FromArgb(124, 58, 237),       // Deep violet
+        TextPrimary: Color.FromArgb(15, 23, 42),
+        TextSecondary: Color.FromArgb(51, 65, 85),
+        TextMuted: Color.FromArgb(71, 85, 105),
+        AccentCyan: Color.FromArgb(2, 132, 199),
+        AccentEmerald: Color.FromArgb(5, 150, 105),
+        AccentAmber: Color.FromArgb(217, 119, 6),
+        AccentCoral: Color.FromArgb(225, 29, 72),
+        AccentViolet: Color.FromArgb(124, 58, 237),
         PrimaryButtonBg: Color.FromArgb(2, 132, 199),
         PrimaryButtonHoverBg: Color.FromArgb(3, 105, 161),
         PrimaryButtonText: Color.White,
@@ -66,12 +87,12 @@ public static class Theme
         BgCard: Color.FromArgb(27, 32, 42),
         BgCardHover: Color.FromArgb(36, 43, 56),
         BgInput: Color.FromArgb(19, 23, 31),
-        Border: Color.FromArgb(58, 68, 86),               // Stronger contrast borders
+        Border: Color.FromArgb(58, 68, 86),
         BorderSubtle: Color.FromArgb(42, 50, 65),
         GridLine: Color.FromArgb(44, 52, 68),
-        TextPrimary: Color.FromArgb(248, 250, 252),       // Pure bright white
-        TextSecondary: Color.FromArgb(203, 213, 225),     // Bright readable secondary
-        TextMuted: Color.FromArgb(156, 168, 186),         // Clearly legible muted
+        TextPrimary: Color.FromArgb(248, 250, 252),
+        TextSecondary: Color.FromArgb(203, 213, 225),
+        TextMuted: Color.FromArgb(156, 168, 186),
         AccentCyan: Color.FromArgb(56, 189, 248),
         AccentEmerald: Color.FromArgb(52, 211, 153),
         AccentAmber: Color.FromArgb(251, 191, 36),
@@ -99,7 +120,6 @@ public static class Theme
         ThemeChanged?.Invoke(null, EventArgs.Empty);
     }
 
-    // Dynamic palette accessors
     public static Color BgWindow => _current.BgWindow;
     public static Color BgSidebar => _current.BgSidebar;
     public static Color BgCard => _current.BgCard;
@@ -123,14 +143,20 @@ public static class Theme
     public static Color SecondaryButtonHoverBg => _current.SecondaryButtonHoverBg;
     public static Color TooltipBg => _current.TooltipBg;
 
-    // Larger, high-legibility typography for 14" 3K OLED displays
-    public static readonly Font FontBrand = new("Segoe UI", 14f, FontStyle.Bold);
-    public static readonly Font FontHeading = new("Segoe UI", 11.8f, FontStyle.Bold);
-    public static readonly Font FontSubheading = new("Segoe UI", 10f, FontStyle.Bold);
-    public static readonly Font FontBody = new("Segoe UI", 9.8f, FontStyle.Regular);
-    public static readonly Font FontSmall = new("Segoe UI", 9f, FontStyle.Regular);
-    public static readonly Font FontMetric = new("Segoe UI", 19.5f, FontStyle.Bold);
-    public static readonly Font FontMono = new("Consolas", 9.6f, FontStyle.Regular);
+    // Native Windows 11 typography scale (clean, balanced proportions at 100%..200% DPI scaling)
+    public static readonly Font FontBrand = new("Segoe UI", 11.5f, FontStyle.Bold);
+    public static readonly Font FontHeading = new("Segoe UI", 10.5f, FontStyle.Bold);
+    public static readonly Font FontSubheading = new("Segoe UI", 9.5f, FontStyle.Bold);
+    public static readonly Font FontBody = new("Segoe UI", 9f, FontStyle.Regular);
+    public static readonly Font FontSmall = new("Segoe UI", 8.25f, FontStyle.Regular);
+    public static readonly Font FontCaptionBold = new("Segoe UI", 8f, FontStyle.Bold);
+    public static readonly Font FontMetric = new("Segoe UI", 15.5f, FontStyle.Bold);
+    public static readonly Font FontTab = new("Segoe UI", 9f, FontStyle.Regular);
+    public static readonly Font FontTabActive = new("Segoe UI", 9f, FontStyle.Bold);
+    public static readonly Font FontButton = new("Segoe UI", 8.75f, FontStyle.Regular);
+    public static readonly Font FontButtonBold = new("Segoe UI", 8.75f, FontStyle.Bold);
+    public static readonly Font FontMono = new("Consolas", 8.75f, FontStyle.Regular);
+    public static readonly Font FontMonoBold = new("Consolas", 9.25f, FontStyle.Bold);
 
     public static Color AccentForMode(ThermalMode mode) => mode switch
     {
@@ -162,7 +188,7 @@ public static class Theme
     {
         int d = radius * 2;
         var path = new GraphicsPath();
-        if (radius <= 0)
+        if (radius <= 0 || bounds.Width < d || bounds.Height < d)
         {
             path.AddRectangle(bounds);
             return path;

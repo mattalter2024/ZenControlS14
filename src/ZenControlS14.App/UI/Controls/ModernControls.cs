@@ -5,9 +5,6 @@ using ZenControlS14.Core.Models;
 
 namespace ZenControlS14.App.UI.Controls;
 
-/// <summary>
-/// Semantic role tags so ThemeApplicator can re-skin every WinForms control live on Light/Dark toggle.
-/// </summary>
 public enum ThemeRole
 {
     WindowSurface,
@@ -30,9 +27,6 @@ public interface IThemable
     void ApplyTheme();
 }
 
-/// <summary>
-/// Recursively re-applies the active Light or Dark Theme palette across an entire control tree.
-/// </summary>
 public static class ThemeApplicator
 {
     public static void ApplyRecursive(Control root)
@@ -116,7 +110,7 @@ public static class ThemeApplicator
 }
 
 /// <summary>
-/// Clean high-contrast horizontal tab strip supporting live Light &amp; Dark themes.
+/// Clean, single-row DPI-scaled horizontal tab strip supporting live Light &amp; Dark themes.
 /// </summary>
 public sealed class ZenTabBar : FlowLayoutPanel, IThemable
 {
@@ -133,7 +127,7 @@ public sealed class ZenTabBar : FlowLayoutPanel, IThemable
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         BackColor = Theme.BgSidebar;
-        Padding = new Padding(14, 6, 14, 0);
+        Padding = new Padding(12, 4, 12, 0);
         Margin = new Padding(0);
     }
 
@@ -142,7 +136,7 @@ public sealed class ZenTabBar : FlowLayoutPanel, IThemable
         var btn = new TabStripButton(label, this)
         {
             Tag = key,
-            Margin = new Padding(0, 0, 4, 0)
+            Margin = new Padding(0, 0, 2, 0)
         };
         btn.Click += (_, _) => SelectTab(key, raiseEvent: true);
         _tabs[key] = btn;
@@ -193,13 +187,19 @@ public sealed class ZenTabBar : FlowLayoutPanel, IThemable
             Text = text;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(13, 9, 13, 11);
-            MinimumSize = new Size(0, 38);
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
             Cursor = Cursors.Hand;
-            Font = new Font("Segoe UI", 9.6f, FontStyle.Regular);
+            Font = Theme.FontTabActive; // measure using bold width so tab never jumps on select
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        }
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            var textSize = TextRenderer.MeasureText(Text, Theme.FontTabActive);
+            return new Size(
+                textSize.Width + Dpi.Scale(22, this),
+                textSize.Height + Dpi.Scale(16, this));
         }
 
         protected override void OnMouseEnter(EventArgs e) { _hovered = true; Invalidate(); base.OnMouseEnter(e); }
@@ -213,24 +213,26 @@ public sealed class ZenTabBar : FlowLayoutPanel, IThemable
 
             Color idleBg = _owner.UseWindowSurface ? Theme.BgWindow : Theme.BgSidebar;
             Color bg = _isActive
-                ? Theme.Blend(idleBg, Theme.AccentCyan, Theme.IsDark ? 0.16f : 0.11f)
+                ? Theme.Blend(idleBg, Theme.AccentCyan, Theme.IsDark ? 0.16f : 0.10f)
                 : (_hovered ? Theme.BgCardHover : idleBg);
 
             using var bgBrush = new SolidBrush(bg);
             g.FillRectangle(bgBrush, ClientRectangle);
 
+            int barH = Math.Max(2, Dpi.Scale(3, this));
+            int barInset = Dpi.Scale(4, this);
             if (_isActive)
             {
                 using var bar = new SolidBrush(Theme.AccentCyan);
-                g.FillRectangle(bar, 4, Height - 3, Math.Max(10, Width - 8), 3);
+                g.FillRectangle(bar, barInset, Height - barH, Math.Max(10, Width - barInset * 2), barH);
             }
 
-            using var font = new Font("Segoe UI", 9.6f, _isActive ? FontStyle.Bold : FontStyle.Regular);
+            Font drawFont = _isActive ? Theme.FontTabActive : Theme.FontTab;
             TextRenderer.DrawText(
                 g,
                 Text,
-                font,
-                new Rectangle(0, 0, Width, Height - 2),
+                drawFont,
+                new Rectangle(0, 0, Width, Height - barH),
                 _isActive ? Theme.AccentCyan : (_hovered ? Theme.TextPrimary : Theme.TextSecondary),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
@@ -238,17 +240,23 @@ public sealed class ZenTabBar : FlowLayoutPanel, IThemable
 }
 
 /// <summary>
-/// Elevated card container with crisp rounded border and live Light/Dark theming.
+/// Elevated card container with crisp DPI-scaled rounded border and generous breathing room.
 /// </summary>
 public class RoundedCardPanel : Panel, IThemable
 {
-    public int CornerRadius { get; set; } = 10;
+    public int CornerRadius { get; set; } = 8;
 
     public RoundedCardPanel()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
         BackColor = Theme.BgCard;
         Padding = new Padding(16, 14, 16, 14);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Padding = Dpi.Pad(16, 14, 16, 14, this);
     }
 
     public virtual void ApplyTheme()
@@ -263,8 +271,9 @@ public class RoundedCardPanel : Panel, IThemable
         using var parentClear = new SolidBrush(Parent?.BackColor ?? Theme.BgWindow);
         e.Graphics.FillRectangle(parentClear, ClientRectangle);
 
+        int r = Dpi.Scale(CornerRadius, this);
         var rect = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
-        using var path = Theme.CreateRoundedRect(rect, CornerRadius);
+        using var path = Theme.CreateRoundedRect(rect, r);
         using var fill = new SolidBrush(Theme.BgCard);
         using var pen = new Pen(Theme.Border, 1f);
         e.Graphics.FillPath(fill, path);
@@ -273,7 +282,7 @@ public class RoundedCardPanel : Panel, IThemable
 }
 
 /// <summary>
-/// DPI-safe live telemetry tile with high-contrast typography and live Light/Dark theming.
+/// Fully auto-sizing DPI-safe live telemetry tile — zero fixed pixel clipping at any scaling.
 /// </summary>
 public sealed class MetricTile : RoundedCardPanel
 {
@@ -285,12 +294,14 @@ public sealed class MetricTile : RoundedCardPanel
     public MetricTile(string title, string initialValue, string subtitle, Color accent)
     {
         _accent = accent;
-        Padding = new Padding(16, 12, 16, 12);
-        MinimumSize = new Size(165, 108);
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
         var inner = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
             RowCount = 3,
             BackColor = Theme.BgCard,
@@ -299,18 +310,18 @@ public sealed class MetricTile : RoundedCardPanel
         };
         inner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         inner.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        inner.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        inner.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         inner.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         _titleLabel = new Label
         {
             Text = title.ToUpperInvariant(),
-            Font = new Font("Segoe UI", 8.4f, FontStyle.Bold),
+            Font = Theme.FontCaptionBold,
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgCard,
             Tag = ThemeRole.TextSecondary,
             AutoSize = true,
-            Margin = new Padding(0, 0, 14, 4)
+            Margin = new Padding(0, 0, 18, 4)
         };
 
         _valueLabel = new Label
@@ -321,8 +332,6 @@ public sealed class MetricTile : RoundedCardPanel
             BackColor = Theme.BgCard,
             Tag = ThemeRole.TextPrimary,
             AutoSize = true,
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
             Margin = new Padding(0, 0, 0, 4)
         };
 
@@ -358,13 +367,16 @@ public sealed class MetricTile : RoundedCardPanel
     {
         base.OnPaint(e);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        int dot = Dpi.Scale(9, this);
+        int inset = Dpi.Scale(14, this);
         using var dotBrush = new SolidBrush(_accent);
-        e.Graphics.FillEllipse(dotBrush, Width - 22, 14, 9, 9);
+        e.Graphics.FillEllipse(dotBrush, Width - inset - dot, inset, dot, dot);
     }
 }
 
 /// <summary>
-/// Tactile mode-selection card button supporting live Light and Dark palettes.
+/// Fully DPI-scaled mode-selection card button that dynamically measures text height so
+/// title and subtitle NEVER overlap at 125%–200% Windows scaling.
 /// </summary>
 public sealed class ModeCardButton : Control, IThemable
 {
@@ -392,8 +404,16 @@ public sealed class ModeCardButton : Control, IThemable
         Title = spec.Name;
         Subtitle = spec.Subtitle;
         Cursor = Cursors.Hand;
-        MinimumSize = new Size(180, 88);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+    }
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        var tSz = TextRenderer.MeasureText(Title, Theme.FontSubheading);
+        var sSz = TextRenderer.MeasureText(Subtitle, Theme.FontSmall);
+        int h = tSz.Height + sSz.Height + Dpi.Scale(30, this);
+        int w = Math.Max(tSz.Width, sSz.Width) + Dpi.Scale(44, this);
+        return new Size(Math.Max(w, Dpi.Scale(200, this)), Math.Max(h, Dpi.Scale(72, this)));
     }
 
     public void ApplyTheme() => Invalidate();
@@ -411,33 +431,47 @@ public sealed class ModeCardButton : Control, IThemable
         g.FillRectangle(clear, ClientRectangle);
 
         Color accent = Theme.AccentForMode(Mode);
+        int rad = Dpi.Scale(8, this);
         var rect = new Rectangle(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
-        using var path = Theme.CreateRoundedRect(rect, 9);
+        using var path = Theme.CreateRoundedRect(rect, rad);
 
         Color bg = _selected
             ? Theme.Blend(Theme.BgCard, accent, Theme.IsDark ? 0.16f : 0.10f)
             : (_hovered ? Theme.BgCardHover : Theme.BgCard);
 
+        float borderW = _selected ? Math.Max(1.5f, Dpi.ScaleF(1.8f, this)) : 1f;
         using var fill = new SolidBrush(bg);
-        using var pen = new Pen(_selected ? accent : (_hovered ? Theme.TextMuted : Theme.Border), _selected ? 2f : 1f);
+        using var pen = new Pen(_selected ? accent : (_hovered ? Theme.TextMuted : Theme.Border), borderW);
         g.FillPath(fill, path);
         g.DrawPath(pen, path);
 
+        int barX = Dpi.Scale(12, this);
+        int barW = Math.Max(3, Dpi.Scale(4, this));
+        int barPadY = Dpi.Scale(12, this);
         using var barBrush = new SolidBrush(_selected ? accent : Color.FromArgb(120, accent));
-        using var barPath = Theme.CreateRoundedRect(new Rectangle(12, 14, 5, Math.Max(16, Height - 28)), 2);
+        using var barPath = Theme.CreateRoundedRect(new Rectangle(barX, barPadY, barW, Math.Max(12, Height - barPadY * 2)), Math.Max(1, barW / 2));
         g.FillPath(barBrush, barPath);
 
-        int textLeft = 26;
-        int textWidth = Math.Max(40, Width - textLeft - 12);
-        var titleRect = new Rectangle(textLeft, 12, textWidth, 26);
-        var subRect = new Rectangle(textLeft, 40, textWidth, Math.Max(26, Height - 50));
+        int textLeft = barX + barW + Dpi.Scale(10, this);
+        int textRightPad = Dpi.Scale(12, this);
+        int textWidth = Math.Max(40, Width - textLeft - textRightPad);
+
+        var titleSize = TextRenderer.MeasureText(g, Title, Theme.FontSubheading, new Size(textWidth, 100), TextFormatFlags.Left | TextFormatFlags.SingleLine);
+        var subSize = TextRenderer.MeasureText(g, Subtitle, Theme.FontSmall, new Size(textWidth, 100), TextFormatFlags.Left | TextFormatFlags.WordBreak);
+
+        int gap = Dpi.Scale(4, this);
+        int totalTextH = titleSize.Height + gap + subSize.Height;
+        int startY = Math.Max(Dpi.Scale(8, this), (Height - totalTextH) / 2);
+
+        var titleRect = new Rectangle(textLeft, startY, textWidth, titleSize.Height + 2);
+        var subRect = new Rectangle(textLeft, startY + titleSize.Height + gap, textWidth, Math.Max(subSize.Height + 4, Height - (startY + titleSize.Height + gap) - Dpi.Scale(6, this)));
 
         TextRenderer.DrawText(
             g,
             Title,
             Theme.FontSubheading,
             titleRect,
-            _selected ? Theme.TextPrimary : Theme.TextPrimary,
+            Theme.TextPrimary,
             TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.EndEllipsis);
 
         TextRenderer.DrawText(
@@ -451,7 +485,7 @@ public sealed class ModeCardButton : Control, IThemable
 }
 
 /// <summary>
-/// Clean flat button supporting primary/secondary/active states across both Light &amp; Dark themes.
+/// Clean DPI-scaled flat button supporting primary/secondary/active states across Light &amp; Dark themes.
 /// </summary>
 public sealed class ZenButton : Button, IThemable
 {
@@ -464,21 +498,27 @@ public sealed class ZenButton : Button, IThemable
         _accentResolver = accentResolver;
         Text = text;
         FlatStyle = FlatStyle.Flat;
-        Font = new Font("Segoe UI", 9.4f, primary ? FontStyle.Bold : FontStyle.Regular);
+        Font = primary ? Theme.FontButtonBold : Theme.FontButton;
         Cursor = Cursors.Hand;
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        MinimumSize = new Size(76, 36);
-        Padding = new Padding(13, 5, 13, 5);
         FlatAppearance.BorderSize = 1;
         ApplyTheme();
+    }
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        var sz = TextRenderer.MeasureText(Text, Font);
+        return new Size(
+            Math.Max(Dpi.Scale(68, this), sz.Width + Dpi.Scale(24, this)),
+            Math.Max(Dpi.Scale(32, this), sz.Height + Dpi.Scale(14, this)));
     }
 
     public void SetHighlight(bool highlighted, Func<Color>? accentResolver = null)
     {
         _primary = highlighted;
         if (accentResolver is not null) _accentResolver = accentResolver;
-        Font = new Font("Segoe UI", 9.4f, _primary ? FontStyle.Bold : FontStyle.Regular);
+        Font = _primary ? Theme.FontButtonBold : Theme.FontButton;
         ApplyTheme();
     }
 
@@ -505,7 +545,7 @@ public sealed class ZenButton : Button, IThemable
 }
 
 /// <summary>
-/// DPI-safe labeled slider row supporting live Light &amp; Dark themes.
+/// DPI-scaled labeled slider row with crisp spacing and full TrackBar clearance at 200% DPI.
 /// </summary>
 public sealed class SliderRow : TableLayoutPanel, IThemable
 {
@@ -547,7 +587,7 @@ public sealed class SliderRow : TableLayoutPanel, IThemable
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Dock = DockStyle.Top;
         BackColor = Theme.BgCard;
-        Margin = new Padding(0, 4, 0, 8);
+        Margin = new Padding(0, 6, 0, 10);
         Padding = new Padding(0);
 
         ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
@@ -562,18 +602,18 @@ public sealed class SliderRow : TableLayoutPanel, IThemable
             ForeColor = Theme.TextPrimary,
             BackColor = Theme.BgCard,
             AutoSize = true,
-            Margin = new Padding(0, 0, 8, 2)
+            Margin = new Padding(0, 0, 10, 4)
         };
 
         _valueLabel = new Label
         {
             Text = formatter(initial),
-            Font = new Font("Consolas", 10f, FontStyle.Bold),
+            Font = Theme.FontMonoBold,
             ForeColor = Theme.AccentCyan,
             BackColor = Theme.BgCard,
             AutoSize = true,
             Anchor = AnchorStyles.Right | AnchorStyles.Top,
-            Margin = new Padding(8, 0, 0, 2)
+            Margin = new Padding(10, 0, 0, 4)
         };
 
         _track = new TrackBar
@@ -584,7 +624,7 @@ public sealed class SliderRow : TableLayoutPanel, IThemable
             TickFrequency = tickFrequency,
             TickStyle = TickStyle.None,
             AutoSize = false,
-            Height = 28,
+            Height = 32,
             Dock = DockStyle.Fill,
             BackColor = Theme.BgCard,
             Margin = new Padding(0, 0, 0, 2)
@@ -602,6 +642,13 @@ public sealed class SliderRow : TableLayoutPanel, IThemable
         SetColumnSpan(_track, 2);
     }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        _track.Height = Dpi.Scale(32, this);
+        Margin = Dpi.Pad(0, 6, 0, 10, this);
+    }
+
     public void ApplyTheme()
     {
         BackColor = Theme.BgCard;
@@ -614,7 +661,7 @@ public sealed class SliderRow : TableLayoutPanel, IThemable
 }
 
 /// <summary>
-/// Helper factory for consistent, high-readability, DPI-safe controls with automatic ThemeRole tags.
+/// Helper factory for consistent, clean, DPI-safe controls with automatic ThemeRole tags.
 /// </summary>
 public static class UiFactory
 {
@@ -626,18 +673,18 @@ public static class UiFactory
         BackColor = Theme.BgCard,
         Tag = ThemeRole.TextPrimary,
         AutoSize = true,
-        Margin = new Padding(0, 0, 0, 5)
+        Margin = new Padding(0, 0, 0, 6)
     };
 
     public static Label SectionCaption(string text) => new()
     {
         Text = text.ToUpperInvariant(),
-        Font = new Font("Segoe UI", 8.6f, FontStyle.Bold),
+        Font = Theme.FontCaptionBold,
         ForeColor = Theme.TextSecondary,
         BackColor = Theme.BgWindow,
         Tag = ThemeRole.TextSecondary,
         AutoSize = true,
-        Margin = new Padding(2, 4, 0, 8)
+        Margin = new Padding(2, 6, 0, 8)
     };
 
     public static Label Description(string text, ThemeRole role = ThemeRole.TextSecondary) => new()
@@ -648,8 +695,7 @@ public static class UiFactory
         BackColor = Theme.BgCard,
         Tag = role,
         AutoSize = true,
-        MaximumSize = new Size(920, 0),
-        Margin = new Padding(0, 0, 0, 10)
+        Margin = new Padding(0, 0, 0, 12)
     };
 
     public static CheckBox DarkCheckBox(string text, ThemeRole role = ThemeRole.TextPrimary) => new()
@@ -662,7 +708,7 @@ public static class UiFactory
         BackColor = Theme.BgCard,
         Tag = role,
         AutoSize = true,
-        Margin = new Padding(0, 4, 16, 8)
+        Margin = new Padding(0, 4, 18, 10)
     };
 
     public static ComboBox DarkCombo(int minWidth = 280) => new()
@@ -673,7 +719,7 @@ public static class UiFactory
         ForeColor = Theme.TextPrimary,
         FlatStyle = FlatStyle.Flat,
         Font = Theme.FontBody,
-        Margin = new Padding(0, 2, 0, 6)
+        Margin = new Padding(0, 2, 0, 8)
     };
 
     public static TableLayoutPanel CreateCardStack(RoundedCardPanel card)
@@ -681,7 +727,7 @@ public static class UiFactory
         card.AutoSize = true;
         card.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         card.Dock = DockStyle.Top;
-        card.Margin = new Padding(0, 0, 0, 14);
+        card.Margin = new Padding(0, 0, 0, 16);
 
         var tlp = new TableLayoutPanel
         {
@@ -697,5 +743,13 @@ public static class UiFactory
         tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         card.Controls.Add(tlp);
         return tlp;
+    }
+
+    public static void ConfigureDpiTab(UserControl panel)
+    {
+        panel.AutoScaleDimensions = new SizeF(96f, 96f);
+        panel.AutoScaleMode = AutoScaleMode.Dpi;
+        panel.Dock = DockStyle.Fill;
+        panel.BackColor = Theme.BgWindow;
     }
 }

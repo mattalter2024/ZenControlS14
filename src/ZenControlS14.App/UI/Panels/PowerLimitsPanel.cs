@@ -25,9 +25,8 @@ public sealed class PowerLimitsPanel : UserControl
 
     public PowerLimitsPanel()
     {
-        Dock = DockStyle.Fill;
-        BackColor = Theme.BgWindow;
-        Padding = new Padding(22, 16, 22, 18);
+        UiFactory.ConfigureDpiTab(this);
+        Padding = new Padding(20, 14, 20, 16);
         AutoScroll = true;
 
         var root = new TableLayoutPanel

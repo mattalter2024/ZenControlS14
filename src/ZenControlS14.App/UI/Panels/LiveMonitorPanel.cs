@@ -15,9 +15,8 @@ public sealed class LiveMonitorPanel : UserControl
 
     public LiveMonitorPanel()
     {
-        Dock = DockStyle.Fill;
-        BackColor = Theme.BgWindow;
-        Padding = new Padding(22, 16, 22, 18);
+        UiFactory.ConfigureDpiTab(this);
+        Padding = new Padding(20, 14, 20, 16);
 
         var root = new TableLayoutPanel
         {
@@ -27,8 +26,8 @@ public sealed class LiveMonitorPanel : UserControl
             BackColor = Theme.BgWindow
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 58f));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 42f));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 54f));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 46f));
 
         // Top: Large full-width rolling Telemetry Chart
         _chart = new TelemetryChart
@@ -84,8 +83,8 @@ public sealed class LiveMonitorPanel : UserControl
             RowCount = rows.Length + 1,
             BackColor = Theme.BgCard
         };
-        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
-        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
+        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52f));
+        tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48f));
         tbl.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var hdr = UiFactory.Heading(title);
@@ -112,7 +111,7 @@ public sealed class LiveMonitorPanel : UserControl
             var vLbl = new Label
             {
                 Text = "--",
-                Font = new Font("Consolas", 10f, FontStyle.Bold),
+                Font = Theme.FontMonoBold,
                 ForeColor = Theme.TextPrimary,
                 BackColor = Theme.BgCard,
                 Tag = ThemeRole.TextPrimary,

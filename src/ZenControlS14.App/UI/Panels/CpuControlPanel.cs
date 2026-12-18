@@ -49,9 +49,8 @@ public sealed class CpuControlPanel : UserControl
 
     public CpuControlPanel()
     {
-        Dock = DockStyle.Fill;
-        BackColor = Theme.BgWindow;
-        Padding = new Padding(22, 16, 22, 18);
+        UiFactory.ConfigureDpiTab(this);
+        Padding = new Padding(20, 14, 20, 16);
         AutoScroll = true;
 
         var root = new TableLayoutPanel
@@ -91,11 +90,13 @@ public sealed class CpuControlPanel : UserControl
             Font = Theme.FontBody,
             ForeColor = Theme.TextPrimary,
             BackColor = Theme.BgCard,
+            Tag = ThemeRole.TextPrimary,
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new Padding(0, 6, 16, 10)
         };
-        _cmbPowerOverlay = UiFactory.DarkCombo(380);
+        _cmbPowerOverlay = UiFactory.DarkCombo(340);
+        _cmbPowerOverlay.Dock = DockStyle.Fill;
         foreach (var opt in OverlayOptions) _cmbPowerOverlay.Items.Add(opt.Label);
         _cmbPowerOverlay.SelectedIndex = 1;
 
@@ -103,7 +104,8 @@ public sealed class CpuControlPanel : UserControl
         _chkBoostOverride.Anchor = AnchorStyles.Left;
         _chkBoostOverride.Margin = new Padding(0, 6, 16, 6);
 
-        _cmbBoostMode = UiFactory.DarkCombo(380);
+        _cmbBoostMode = UiFactory.DarkCombo(340);
+        _cmbBoostMode.Dock = DockStyle.Fill;
         foreach (var opt in BoostOptions) _cmbBoostMode.Items.Add(opt.Label);
         _cmbBoostMode.SelectedIndex = 4;
         _chkBoostOverride.CheckedChanged += (_, _) => _cmbBoostMode.Enabled = _chkBoostOverride.Checked;

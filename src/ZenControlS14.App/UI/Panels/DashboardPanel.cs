@@ -24,9 +24,8 @@ public sealed class DashboardPanel : UserControl
 
     public DashboardPanel()
     {
-        Dock = DockStyle.Fill;
-        BackColor = Theme.BgWindow;
-        Padding = new Padding(22, 16, 22, 18);
+        UiFactory.ConfigureDpiTab(this);
+        Padding = new Padding(20, 14, 20, 18);
         AutoScroll = true;
 
         var layout = new TableLayoutPanel
@@ -45,8 +44,7 @@ public sealed class DashboardPanel : UserControl
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(14, 10, 14, 10),
-            Margin = new Padding(0, 0, 0, 16)
+            Margin = new Padding(0, 0, 0, 14)
         };
         _statusBanner = new Label
         {
@@ -55,13 +53,12 @@ public sealed class DashboardPanel : UserControl
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgCard,
             AutoSize = true,
-            MaximumSize = new Size(920, 0),
             Dock = DockStyle.Fill
         };
         statusCard.Controls.Add(_statusBanner);
         layout.Controls.Add(statusCard, 0, 0);
 
-        // Section 1: 2x2 Thermal Mode Grid (spacious at every DPI scaling)
+        // Section 1: 2x2 Thermal Mode Grid (AutoSize rows scale cleanly at every DPI)
         layout.Controls.Add(UiFactory.SectionCaption("Thermal & Acoustic Profile"), 0, 1);
 
         var modeGrid = new TableLayoutPanel
@@ -72,12 +69,12 @@ public sealed class DashboardPanel : UserControl
             ColumnCount = 2,
             RowCount = 2,
             BackColor = Theme.BgWindow,
-            Margin = new Padding(0, 0, 0, 18)
+            Margin = new Padding(0, 0, 0, 16)
         };
         modeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
         modeGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        modeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 88f));
-        modeGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 88f));
+        modeGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        modeGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var orderedModes = new[] { ThermalMode.Whisper, ThermalMode.Standard, ThermalMode.Performance, ThermalMode.FullSpeed };
         for (int i = 0; i < orderedModes.Length; i++)
@@ -96,7 +93,7 @@ public sealed class DashboardPanel : UserControl
         }
         layout.Controls.Add(modeGrid, 0, 2);
 
-        // Section 2: Live Hardware Telemetry (2x2 spacious grid)
+        // Section 2: Spacious 2x2 Live Hardware Telemetry Grid (double width per card, AutoSize height)
         layout.Controls.Add(UiFactory.SectionCaption("Live Hardware Summary"), 0, 3);
 
         var tileGrid = new TableLayoutPanel
@@ -104,40 +101,41 @@ public sealed class DashboardPanel : UserControl
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 4,
-            RowCount = 1,
+            ColumnCount = 2,
+            RowCount = 2,
             BackColor = Theme.BgWindow,
-            Margin = new Padding(0, 0, 0, 18)
+            Margin = new Padding(0, 0, 0, 16)
         };
-        for (int i = 0; i < 4; i++)
-            tileGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-        tileGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 108f));
+        tileGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        tileGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        tileGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        tileGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         _tempTile = new MetricTile("CPU Temp", "-- °C", "Secondary: -- °C", Theme.AccentAmber)
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 6, 0)
+            Margin = new Padding(0, 0, 6, 6)
         };
         _fanTile = new MetricTile("Dual Fans", "-- RPM", "Fan 2: -- RPM", Theme.AccentCyan)
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(6, 0, 6, 0)
+            Margin = new Padding(6, 0, 0, 6)
         };
         _cpuTile = new MetricTile("CPU Package", "-- W", "-- GHz · --% load", Theme.AccentViolet)
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(6, 0, 6, 0)
+            Margin = new Padding(0, 6, 6, 0)
         };
         _powerTile = new MetricTile("Power & Battery", "--%", "Detecting AC/DC...", Theme.AccentEmerald)
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(6, 0, 0, 0)
+            Margin = new Padding(6, 6, 0, 0)
         };
 
         tileGrid.Controls.Add(_tempTile, 0, 0);
         tileGrid.Controls.Add(_fanTile, 1, 0);
-        tileGrid.Controls.Add(_cpuTile, 2, 0);
-        tileGrid.Controls.Add(_powerTile, 3, 0);
+        tileGrid.Controls.Add(_cpuTile, 0, 1);
+        tileGrid.Controls.Add(_powerTile, 1, 1);
         layout.Controls.Add(tileGrid, 0, 4);
 
         // Section 3: Battery Health Charge Cap

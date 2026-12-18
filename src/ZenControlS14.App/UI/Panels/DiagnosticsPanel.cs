@@ -42,9 +42,8 @@ public sealed class DiagnosticsPanel : UserControl
 
     public DiagnosticsPanel()
     {
-        Dock = DockStyle.Fill;
-        BackColor = Theme.BgWindow;
-        Padding = new Padding(22, 12, 22, 18);
+        UiFactory.ConfigureDpiTab(this);
+        Padding = new Padding(20, 10, 20, 16);
 
         var root = new TableLayoutPanel
         {
@@ -63,7 +62,7 @@ public sealed class DiagnosticsPanel : UserControl
             Dock = DockStyle.Top,
             UseWindowSurface = true,
             BackColor = Theme.BgWindow,
-            Padding = new Padding(0, 0, 0, 10)
+            Padding = new Padding(0, 0, 0, 8)
         };
         _subTabs.AddTab("caps", "Hardware Capabilities");
         _subTabs.AddTab("scanner", "ACPI Endpoint Scanner");
@@ -117,9 +116,9 @@ public sealed class DiagnosticsPanel : UserControl
             Font = Theme.FontMono,
             Dock = DockStyle.Fill
         };
-        _capsList.Columns.Add("Capability", 280);
-        _capsList.Columns.Add("Endpoint / Driver", 200);
-        _capsList.Columns.Add("Status / Raw Value", 360);
+        _capsList.Columns.Add("Capability", 260);
+        _capsList.Columns.Add("Endpoint / Driver", 180);
+        _capsList.Columns.Add("Status / Raw Value", 340);
         capLayout.Controls.Add(_capsList, 0, 3);
         _capsPage.Controls.Add(capLayout);
 
@@ -155,7 +154,7 @@ public sealed class DiagnosticsPanel : UserControl
         _btnExport = new ZenButton("Export Report", primary: false, () => Theme.AccentEmerald) { Enabled = false, Margin = new Padding(0, 0, 12, 6) };
         _progressBar = new ProgressBar
         {
-            Size = new Size(180, 22),
+            Size = new Size(160, 20),
             Margin = new Padding(0, 6, 0, 6),
             Style = ProgressBarStyle.Continuous
         };
@@ -173,9 +172,9 @@ public sealed class DiagnosticsPanel : UserControl
             Font = Theme.FontMono,
             Dock = DockStyle.Fill
         };
-        _scanList.Columns.Add("Endpoint", 115);
-        _scanList.Columns.Add("Category", 105);
-        _scanList.Columns.Add("Name", 290);
+        _scanList.Columns.Add("Endpoint", 110);
+        _scanList.Columns.Add("Category", 100);
+        _scanList.Columns.Add("Name", 270);
         _scanList.Columns.Add("Decoded Response", 260);
 
         _btnQuickScan.Click += async (_, _) => await RunScanAsync(fullRange: false);
@@ -191,7 +190,26 @@ public sealed class DiagnosticsPanel : UserControl
         root.Controls.Add(_subHost, 0, 1);
         Controls.Add(root);
 
+        HandleCreated += (_, _) => ScaleListColumns();
         _subTabs.SelectTab("caps", raiseEvent: true);
+    }
+
+    private void ScaleListColumns()
+    {
+        if (_capsList.Columns.Count == 3)
+        {
+            _capsList.Columns[0].Width = Dpi.Scale(260, this);
+            _capsList.Columns[1].Width = Dpi.Scale(180, this);
+            _capsList.Columns[2].Width = Dpi.Scale(340, this);
+        }
+        if (_scanList.Columns.Count == 4)
+        {
+            _scanList.Columns[0].Width = Dpi.Scale(110, this);
+            _scanList.Columns[1].Width = Dpi.Scale(100, this);
+            _scanList.Columns[2].Width = Dpi.Scale(270, this);
+            _scanList.Columns[3].Width = Dpi.Scale(260, this);
+        }
+        _progressBar.Size = new Size(Dpi.Scale(160, this), Dpi.Scale(20, this));
     }
 
     public void RefreshSubPagesTheme()
