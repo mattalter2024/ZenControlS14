@@ -19,6 +19,13 @@ public sealed class WindowsPowerService : IWindowsPowerController
     private static readonly Guid GuidMaxProcState = new("bc5038f7-23e0-4960-96da-33abaf5935ec");
     private static readonly Guid GuidMaxProcFreq = new("75b0ae3f-bce0-45a7-8c89-c9611c25e100");
     private static readonly Guid GuidPlanBalanced = new("381b4222-f694-41f0-9685-ff5bb260df2e");
+    private static readonly Guid GuidPlanHighPerf = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
+    private static readonly Guid GuidPlanPowerSaver = new("a1841308-3541-4fab-bc81-f71556f20b4a");
+    private static readonly Guid GuidPlanUltimate = new("e9a42b02-d5df-448d-aa00-03f14749eb61");
+
+    private const uint AccessScheme = 16;
+    private const uint ErrorMoreData = 234;
+    private const uint ErrorNoMoreItems = 259;
 
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "ZenControlS14";
@@ -28,6 +35,25 @@ public sealed class WindowsPowerService : IWindowsPowerController
 
     [DllImport("powrprof.dll", CharSet = CharSet.Unicode)]
     private static extern uint PowerSetActiveScheme(IntPtr rootPowerKey, [MarshalAs(UnmanagedType.LPStruct)] Guid schemeGuid);
+
+    [DllImport("powrprof.dll", CharSet = CharSet.Unicode)]
+    private static extern uint PowerEnumerate(
+        IntPtr rootPowerKey,
+        IntPtr schemeGuid,
+        IntPtr subGroupOfPowerSettingsGuid,
+        uint accessFlags,
+        uint index,
+        IntPtr buffer,
+        ref uint bufferSize);
+
+    [DllImport("powrprof.dll", CharSet = CharSet.Unicode)]
+    private static extern uint PowerReadFriendlyName(
+        IntPtr rootPowerKey,
+        [MarshalAs(UnmanagedType.LPStruct)] Guid schemeGuid,
+        IntPtr subGroupOfPowerSettingsGuid,
+        IntPtr powerSettingGuid,
+        IntPtr buffer,
+        ref uint bufferSize);
 
     [DllImport("powrprof.dll", CharSet = CharSet.Unicode)]
     private static extern uint PowerReadACValueIndex(
@@ -78,6 +104,135 @@ public sealed class WindowsPowerService : IWindowsPowerController
         return GuidPlanBalanced;
     }
 
+    private static string ReadSchemeFriendlyName(Guid schemeGuid)
+    {
+        try
+        {
+            uint size = 0;
+            uint res = PowerReadFriendlyName(IntPtr.Zero, schemeGuid, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, ref size);
+            if ((res == 0 || res == ErrorMoreData) && size is > 0 and < 4096)
+            {
+                IntPtr buf = Marshal.AllocHGlobal((int)size);
+                try
+                {
+                    if (PowerReadFriendlyName(IntPtr.Zero, schemeGuid, IntPtr.Zero, IntPtr.Zero, buf, ref size) == 0)
+                    {
+                        string? name = Marshal.PtrToStringUni(buf)?.Trim();
+                        if (!string.IsNullOrWhiteSpace(name))
+                            return name;
+                    }
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buf);
+                }
+            }
+        }
+        catch { }
+
+        if (schemeGuid == GuidPlanBalanced) return "Balanced";
+        if (schemeGuid == GuidPlanHighPerf) return "High Performance";
+        if (schemeGuid == GuidPlanPowerSaver) return "Power Saver";
+        if (schemeGuid == GuidPlanUltimate) return "Ultimate Performance";
+        return schemeGuid.ToString("B");
+    }
+
+    public static bool IsEnergySaverActive()
+    {
+        try
+        {
+            object? val = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "EnergySaverState", null);
+            if (val is int i) return i == 1;
+        }
+        catch { }
+        return false;
+    }
+
+    public IReadOnlyList<PowerPlanInfo> GetAvailablePowerPlans()
+    {
+        var list = new List<PowerPlanInfo>();
+        Guid active = GetActiveSchemeGuid();
+
+        try
+        {
+            uint index = 0;
+            uint guidSize = (uint)Marshal.SizeOf<Guid>();
+            IntPtr buf = Marshal.AllocHGlobal((int)guidSize);
+            try
+            {
+                while (index < 32)
+                {
+                    uint size = guidSize;
+                    uint status = PowerEnumerate(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, AccessScheme, index++, buf, ref size);
+                    if (status == ErrorNoMoreItems) break;
+                    if (status != 0) break;
+
+                    Guid g = Marshal.PtrToStructure<Guid>(buf);
+                    string name = ReadSchemeFriendlyName(g);
+                    list.Add(new PowerPlanInfo(g, name, g == active));
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buf);
+            }
+        }
+        catch { }
+
+        if (list.Count == 0)
+            list.Add(new PowerPlanInfo(active, ReadSchemeFriendlyName(active), true));
+
+        return list;
+    }
+
+    public PowerPlanInfo GetActivePowerPlan()
+    {
+        Guid active = GetActiveSchemeGuid();
+        return new PowerPlanInfo(active, ReadSchemeFriendlyName(active), true);
+    }
+
+    public (bool Success, string Detail) SetActivePowerPlan(Guid schemeGuid)
+    {
+        try
+        {
+            uint status = PowerSetActiveScheme(IntPtr.Zero, schemeGuid);
+            string name = ReadSchemeFriendlyName(schemeGuid);
+            return status == 0
+                ? (true, $"Windows Power Plan switched to {name}")
+                : (false, $"Windows Power Plan switch returned code {status}");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Power plan switch error: {ex.Message}");
+        }
+    }
+
+    public (bool Success, string Detail) SetWindowsPowerModeOverlay(string overlayGuid)
+    {
+        if (!Guid.TryParse(overlayGuid, out Guid target))
+            return (false, "Invalid Windows Power Mode GUID");
+
+        try
+        {
+            // Windows 11 Power Mode overlays require the Balanced base scheme to take effect
+            if (GetActiveSchemeGuid() != GuidPlanBalanced)
+                PowerSetActiveScheme(IntPtr.Zero, GuidPlanBalanced);
+
+            if (IsEnergySaverActive())
+                return (false, "Windows Energy Saver is currently active and overrides the Power Mode slider.");
+
+            uint status = PowerSetActiveOverlayScheme(target);
+            string label = FormatPowerModeLabel(overlayGuid);
+            return status == 0
+                ? (true, $"Windows Power Mode set to {label}")
+                : (false, $"Windows Power Mode returned code {status}");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Windows Power Mode error: {ex.Message}");
+        }
+    }
+
     private static void WriteSettingAcDc(Guid scheme, Guid settingGuid, uint value)
     {
         PowerWriteACValueIndex(IntPtr.Zero, scheme, GuidSubProcessor, settingGuid, value);
@@ -106,7 +261,8 @@ public sealed class WindowsPowerService : IWindowsPowerController
         {
             try
             {
-                PowerSetActiveOverlayScheme(overlayGuid);
+                if (!IsEnergySaverActive())
+                    PowerSetActiveOverlayScheme(overlayGuid);
             }
             catch
             {

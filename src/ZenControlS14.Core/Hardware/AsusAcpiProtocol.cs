@@ -224,10 +224,23 @@ public sealed class AsusAcpiProtocol : IDisposable
     }
 
     /// <summary>
+    /// Reads the raw unsigned 32-bit DSTS status word without subtracting 0x10000.
+    /// Useful when bit 31 or upper status flags (e.g. bit 19 full-speed flag) are set by BIOS.
+    /// </summary>
+    public uint DeviceGetRawUInt32(uint deviceId)
+    {
+        if (!IsConnected) return 0;
+        byte[] args = new byte[8];
+        BitConverter.GetBytes(deviceId).CopyTo(args, 0);
+        byte[] result = CallMethod(AsusAcpiConstants.MethodDsts, args, 16);
+        return BitConverter.ToUInt32(result, 0);
+    }
+
+    /// <summary>
     /// Reads fan speed in RPM from ASUS ATKACPI (0x00110013 / 0x00110014).
     /// Supports both standard ASUS 100-RPM ticks (0..120 => 0..12000 RPM) and
     /// newer BIOS revisions that report direct raw RPM (121..15000).
-    /// Returns null only if the endpoint is genuinely unsupported (raw &lt; 0 or out-of-range).
+    /// Returns null only if the endpoint is genuinely unsupported (presence bit 0x10000 clear or error code).
     /// </summary>
     public int? GetFanRpm(FanChannel channel)
     {
@@ -236,8 +249,17 @@ public sealed class AsusAcpiProtocol : IDisposable
             ? AsusAcpiConstants.AuxFanRpm
             : AsusAcpiConstants.CpuFanRpm;
 
-        int raw = DeviceGet(endpoint);
-        return DecodeFanRpmRaw(raw);
+        uint raw32 = DeviceGetRawUInt32(endpoint);
+        return DecodeFanRpmUInt32(raw32);
+    }
+
+    /// <summary>
+    /// Reads optional third/mid fan speed from ASUS ATKACPI (0x00110031).
+    /// </summary>
+    public int? GetMidFanRpm()
+    {
+        if (!IsConnected) return null;
+        return DecodeFanRpmUInt32(DeviceGetRawUInt32(AsusAcpiConstants.MidFanRpm));
     }
 
     public int GetFanRpmRaw(FanChannel channel)
@@ -247,6 +269,26 @@ public sealed class AsusAcpiProtocol : IDisposable
             ? AsusAcpiConstants.AuxFanRpm
             : AsusAcpiConstants.CpuFanRpm;
         return DeviceGet(endpoint);
+    }
+
+    public uint GetFanRpmRawUInt32(uint endpoint) => DeviceGetRawUInt32(endpoint);
+
+    /// <summary>
+    /// Decodes a raw 32-bit DSTS word (before subtracting 0x10000).
+    /// Presence bit 0x10000 must be set and error sentinels (0xFFFFFFFE / 0xFFFFFFFF) rejected.
+    /// </summary>
+    public static int? DecodeFanRpmUInt32(uint raw32)
+    {
+        if (raw32 == 0 || raw32 == 0xFFFFFFFFu || raw32 == 0xFFFFFFFEu)
+            return null;
+        if ((raw32 & 0x10000u) == 0)
+            return null;
+
+        int value = (int)(raw32 & 0xFFFFu);
+        if (value == 0) return 0; // Fan stopped (0 RPM idle)
+        if (value <= 120) return value * 100; // Standard ASUS 100-RPM ticks
+        if (value <= 15000) return value; // Direct RPM reported by newer EC/BIOS
+        return null;
     }
 
     public static int? DecodeFanRpmRaw(int raw)
@@ -421,6 +463,10 @@ public sealed class AsusAcpiProtocol : IDisposable
         caps.SupportsRogThermalMode = IsSupported(AsusAcpiConstants.RogThermalMode);
         caps.SupportsPrimaryFanRpm = GetFanRpm(FanChannel.PrimaryCpu) is not null;
         caps.SupportsSecondaryFanRpm = GetFanRpm(FanChannel.SecondaryAux) is not null;
+        caps.SupportsMidFanRpm = GetMidFanRpm() is not null;
+        caps.RawAcpiFan1UInt = DeviceGetRawUInt32(AsusAcpiConstants.CpuFanRpm);
+        caps.RawAcpiFan2UInt = DeviceGetRawUInt32(AsusAcpiConstants.AuxFanRpm);
+        caps.RawAcpiMidFanUInt = DeviceGetRawUInt32(AsusAcpiConstants.MidFanRpm);
         caps.SupportsCustomCpuFanCurve = GetStockFanCurve(FanChannel.PrimaryCpu, ThermalMode.Standard) is not null
                                          || IsSupported(AsusAcpiConstants.DevsCpuFanCurve);
         caps.SupportsCustomAuxFanCurve = GetStockFanCurve(FanChannel.SecondaryAux, ThermalMode.Standard) is not null

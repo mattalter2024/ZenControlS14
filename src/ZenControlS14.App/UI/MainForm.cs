@@ -42,6 +42,7 @@ public sealed class MainForm : Form
     private readonly NotifyIcon _trayIcon;
     private readonly ToolStripMenuItem _trayHeaderItem;
     private readonly Dictionary<ThermalMode, ToolStripMenuItem> _trayModeItems = new();
+    private readonly Dictionary<string, ToolStripMenuItem> _trayWinPowerItems = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Windows.Forms.Timer _telemetryTimer;
 
     private bool _forceExit;
@@ -58,8 +59,11 @@ public sealed class MainForm : Form
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = "ZenControl S14 — ASUS Zenbook S 14 (UX5406AA)";
-        ClientSize = new Size(920, 660);
-        MinimumSize = new Size(760, 520);
+        var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1440, 900);
+        int initW = Math.Min(1140, Math.Max(880, (int)(workArea.Width * 0.88)));
+        int initH = Math.Min(800, Math.Max(620, (int)(workArea.Height * 0.88)));
+        ClientSize = new Size(initW, initH);
+        MinimumSize = new Size(860, 580);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Theme.BgWindow;
         ForeColor = Theme.TextPrimary;
@@ -89,7 +93,7 @@ public sealed class MainForm : Form
         _automationPanel = new AutomationPanel();
         _diagnosticsPanel = new DiagnosticsPanel();
 
-        // --- Compact Top Header Bar ---
+        // --- Spacious Top Header Bar ---
         var headerBar = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -99,8 +103,9 @@ public sealed class MainForm : Form
             RowCount = 1,
             BackColor = Theme.BgSidebar,
             Tag = ThemeRole.SidebarSurface,
-            Padding = new Padding(16, 8, 16, 6)
+            Padding = new Padding(24, 14, 24, 10)
         };
+        headerBar.HandleCreated += (_, _) => headerBar.Padding = Dpi.Pad(24, 14, 24, 10, headerBar);
         headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         headerBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -124,7 +129,7 @@ public sealed class MainForm : Form
             BackColor = Theme.BgSidebar,
             Tag = ThemeRole.TextPrimary,
             AutoSize = true,
-            Margin = new Padding(0, 2, 10, 0)
+            Margin = new Padding(0, 2, 12, 0)
         };
 
         var brandSub = new Label
@@ -135,7 +140,7 @@ public sealed class MainForm : Form
             BackColor = Theme.BgSidebar,
             Tag = ThemeRole.AccentCyan,
             AutoSize = true,
-            Margin = new Padding(0, 6, 0, 0)
+            Margin = new Padding(0, 7, 0, 0)
         };
 
         brandFlow.Controls.Add(brandTitle);
@@ -159,9 +164,9 @@ public sealed class MainForm : Form
             Font = Theme.FontButtonBold,
             ForeColor = Theme.AccentCyan,
             BackColor = Theme.BgCard,
-            Padding = new Padding(8, 4, 8, 4),
+            Padding = new Padding(12, 6, 12, 6),
             AutoSize = true,
-            Margin = new Padding(0, 3, 10, 0)
+            Margin = new Padding(0, 3, 14, 0)
         };
 
         _headerAcpiStatus = new Label
@@ -171,7 +176,7 @@ public sealed class MainForm : Form
             ForeColor = Theme.TextSecondary,
             BackColor = Theme.BgSidebar,
             AutoSize = true,
-            Margin = new Padding(0, 7, 10, 0)
+            Margin = new Padding(0, 9, 14, 0)
         };
 
         _btnThemeToggle = new ZenButton(Theme.IsDark ? "Light Mode" : "Dark Mode", primary: false)
@@ -226,7 +231,10 @@ public sealed class MainForm : Form
 
         // --- Wire Panel Events ---
         _dashboardPanel.ModeSelected += async (_, mode) => await SwitchModeAsync(mode, userInitiated: true);
+        _dashboardPanel.WindowsPowerModeSelected += (_, overlayGuid) => ApplyWindowsPowerMode(overlayGuid);
+        _dashboardPanel.WindowsPowerPlanSelected += (_, planGuid) => ApplyWindowsPowerPlan(planGuid);
         _dashboardPanel.BatteryLimitSelected += (_, pct) => ApplyBatteryLimit(pct);
+        _dashboardPanel.OpenDiagnosticsRequested += (_, _) => _tabBar.SelectTab("diagnostics", raiseEvent: true);
 
         _fanCurvePanel.FanCurvesApplyRequested += async (_, fanProfile) =>
         {
@@ -281,6 +289,8 @@ public sealed class MainForm : Form
             await SwitchModeAsync(_config.ActiveMode, userInitiated: true);
         };
 
+        _powerLimitsPanel.WindowsPowerModeSelected += (_, overlayGuid) => ApplyWindowsPowerMode(overlayGuid);
+        _powerLimitsPanel.WindowsPowerPlanSelected += (_, planGuid) => ApplyWindowsPowerPlan(planGuid);
         _powerLimitsPanel.PowerLimitsApplyRequested += async (_, powerSettings) =>
         {
             var existing = _config.GetCpuProfile(_config.ActiveMode);
@@ -327,6 +337,23 @@ public sealed class MainForm : Form
             _trayModeItems[mode] = item;
             trayMenu.Items.Add(item);
         }
+
+        trayMenu.Items.Add(new ToolStripSeparator());
+        var winPowerSubmenu = new ToolStripMenuItem("Windows Power Mode");
+        foreach (var (label, guid) in new[]
+                 {
+                     ("Best Power Efficiency", Ux5406AaHardwareSpecs.WinPowerModeEfficiency),
+                     ("Balanced", Ux5406AaHardwareSpecs.WinPowerModeBalanced),
+                     ("Best Performance", Ux5406AaHardwareSpecs.WinPowerModePerformance)
+                 })
+        {
+            string capturedGuid = guid;
+            var pItem = new ToolStripMenuItem(label);
+            pItem.Click += (_, _) => ApplyWindowsPowerMode(capturedGuid);
+            _trayWinPowerItems[guid] = pItem;
+            winPowerSubmenu.DropDownItems.Add(pItem);
+        }
+        trayMenu.Items.Add(winPowerSubmenu);
 
         trayMenu.Items.Add(new ToolStripSeparator());
         var toggleThemeTray = new ToolStripMenuItem("Toggle Light / Dark Theme");
@@ -458,9 +485,13 @@ public sealed class MainForm : Form
         // Capture one initial telemetry sample to resolve multi-source fan RPM provider
         var firstSnap = await Task.Run(() => _telemetryService.Capture());
         _capabilities.IsAdministrator = AsusWinIoFanProvider.IsRunningAsAdministrator();
+        _capabilities.SupportsEcHid = _telemetryService.EcHidFans.IsReady;
+        _capabilities.EcHidStatus = _telemetryService.EcHidFans.StatusNote;
         _capabilities.SupportsAsusWinIo = _telemetryService.WinIoFans.IsWinIoReady;
         _capabilities.AsusWinIoPath = _telemetryService.WinIoFans.DiscoveredDllPath;
+        _capabilities.AsusWinIoVersion = _telemetryService.WinIoFans.DiscoveredDllVersion;
         _capabilities.AsusWinIoFanCount = _telemetryService.WinIoFans.DetectedFanCount;
+        _capabilities.ExternalSensorStatus = _telemetryService.ExternalFans.StatusNote;
         _capabilities.FanSensorSource = firstSnap.FanSensorSource ?? _telemetryService.LastFanSensorSource;
         _capabilities.RawAcpiFan1 = _acpi.GetFanRpmRaw(FanChannel.PrimaryCpu);
         _capabilities.RawAcpiFan2 = _acpi.GetFanRpmRaw(FanChannel.SecondaryAux);
@@ -475,11 +506,16 @@ public sealed class MainForm : Form
 
         _smartFan.SyncExternalMode(_config.ActiveMode);
 
-        _diagnosticsPanel.Bind(_acpi, _capabilities, _telemetryService.WinIoFans.StatusNote);
+        _diagnosticsPanel.Bind(
+            _acpi,
+            _capabilities,
+            _telemetryService.WinIoFans.StatusNote,
+            () => _telemetryService.BuildFanDiagnosticsReport(_capabilities));
         _automationPanel.LoadConfig(_config);
         _dashboardPanel.SetActiveMode(_config.ActiveMode);
         _dashboardPanel.SetBatteryLimit(_config.BatteryChargeLimitPercent, _capabilities.SupportsBatteryLimit);
         RefreshSubPanelsForActiveMode();
+        RefreshWindowsPowerUi();
         UpdateModeAndTrayChrome();
 
         if (_capabilities.IsSimulated)
@@ -495,17 +531,55 @@ public sealed class MainForm : Form
             _headerAcpiStatus.Text = "ATKACPI: Connected";
             _headerAcpiStatus.ForeColor = Theme.AccentEmerald;
 
-            string fanNote = _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsAdministrator
-                ? " · Fan RPM unavailable (open Diagnostics → Restart as Administrator)"
+            bool fansMissing = _capabilities.FanSensorSource == "Unavailable";
+            string fanNote = fansMissing
+                ? " · Fan RPM not exposed on ATKACPI (click Fan Diagnostics to copy probe report or enable HWiNFO64 Shared Memory)"
                 : $" · Fans: {_capabilities.FanSensorSource}";
 
             _dashboardPanel.SetStatusBanner(
                 $"Connected to {_capabilities.SystemModel} ({_capabilities.ActiveModeEndpointName}) · BIOS {_capabilities.BiosVersion}{fanNote}",
-                _capabilities.FanSensorSource == "Unavailable" ? Theme.AccentAmber : Theme.AccentEmerald);
+                fansMissing ? Theme.AccentAmber : Theme.AccentEmerald,
+                showFanDiagnosticsButton: fansMissing);
         }
 
         await PollTelemetryAsync();
         _telemetryTimer.Start();
+    }
+
+    private void RefreshWindowsPowerUi()
+    {
+        string activeOverlay = _powerService.GetActivePowerModeGuid();
+        string label = WindowsPowerService.FormatPowerModeLabel(activeOverlay);
+        var plans = _powerService.GetAvailablePowerPlans();
+
+        _dashboardPanel.UpdateWindowsPowerState(activeOverlay, plans, label);
+        _powerLimitsPanel.UpdateWindowsPowerState(activeOverlay, plans, label);
+
+        foreach (var (guid, item) in _trayWinPowerItems)
+            item.Checked = guid.Equals(activeOverlay, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ApplyWindowsPowerMode(string overlayGuid)
+    {
+        var (ok, detail) = _powerService.SetWindowsPowerModeOverlay(overlayGuid);
+        if (ok)
+        {
+            var cpuProfile = _config.GetCpuProfile(_config.ActiveMode);
+            cpuProfile.WindowsPowerModeGuid = overlayGuid;
+            _configStore.Save(_config);
+            _cpuPanel.LoadState(_config.ActiveMode, cpuProfile);
+        }
+        RefreshWindowsPowerUi();
+        _dashboardPanel.SetStatusBanner(detail, ok ? Theme.AccentCyan : Theme.AccentAmber,
+            showFanDiagnosticsButton: _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsSimulated);
+    }
+
+    private void ApplyWindowsPowerPlan(Guid schemeGuid)
+    {
+        var (ok, detail) = _powerService.SetActivePowerPlan(schemeGuid);
+        RefreshWindowsPowerUi();
+        _dashboardPanel.SetStatusBanner(detail, ok ? Theme.AccentCyan : Theme.AccentAmber,
+            showFanDiagnosticsButton: _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsSimulated);
     }
 
     private void RefreshSubPanelsForActiveMode()
@@ -537,13 +611,17 @@ public sealed class MainForm : Form
 
             var result = await _orchestrator.ApplyProfileAsync(mode, _config, _capabilities);
             _configStore.Save(_config);
+            RefreshWindowsPowerUi();
 
             string summary = $"{Ux5406AaHardwareSpecs.Modes[mode].Name} applied" +
                              (result.FanCurvesApplied ? (result.FanCurvesUsedRangeFallback ? " · Fan range set" : " · Custom curves active") : "") +
                              (result.HysteresisApplied ? " · Hysteresis set" : "") +
                              (result.PowerLimitsApplied ? " · ACPI PL1/PL2 set" : "");
 
-            _dashboardPanel.SetStatusBanner(summary, result.ModeWriteOk ? Theme.AccentForMode(mode) : Theme.AccentAmber);
+            _dashboardPanel.SetStatusBanner(
+                summary,
+                result.ModeWriteOk ? Theme.AccentForMode(mode) : Theme.AccentAmber,
+                showFanDiagnosticsButton: _capabilities.FanSensorSource == "Unavailable" && !_capabilities.IsSimulated);
         }
         finally
         {

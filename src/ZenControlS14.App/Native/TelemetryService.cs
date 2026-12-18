@@ -15,9 +15,13 @@ public sealed class TelemetryService : IDisposable
 {
     private readonly AsusAcpiProtocol _acpi;
     private readonly IWindowsPowerController _power;
+    private readonly AsusEcHidFanProvider _ecHidFans;
     private readonly AsusWinIoFanProvider _winIoFans;
+    private readonly ExternalSensorFanProvider _externalFans = new();
 
+    public AsusEcHidFanProvider EcHidFans => _ecHidFans;
     public AsusWinIoFanProvider WinIoFans => _winIoFans;
+    public ExternalSensorFanProvider ExternalFans => _externalFans;
     public string LastFanSensorSource { get; private set; } = "Probing...";
 
     // CPU usage delta state
@@ -94,6 +98,11 @@ public sealed class TelemetryService : IDisposable
     {
         _acpi = acpi;
         _power = power;
+        if (_acpi.IsConnected && !_acpi.IsSimulated)
+        {
+            try { _acpi.DeviceInit(); } catch { }
+        }
+        _ecHidFans = new AsusEcHidFanProvider();
         _winIoFans = new AsusWinIoFanProvider();
         InitCpuPowerCounterAsync();
     }
@@ -135,15 +144,29 @@ public sealed class TelemetryService : IDisposable
 
     public TelemetrySnapshot Capture()
     {
+        // Layer 1: ATKACPI DSTS (0x00110013 / 0x00110014 / 0x00110031)
         int? fan1 = _acpi.GetFanRpm(FanChannel.PrimaryCpu);
-        int? fan2 = _acpi.GetFanRpm(FanChannel.SecondaryAux);
+        int? fan2 = _acpi.GetFanRpm(FanChannel.SecondaryAux) ?? _acpi.GetMidFanRpm();
         string fanSource = (fan1.HasValue || fan2.HasValue)
             ? (_acpi.IsSimulated ? "Simulated (UX5406AA)" : "ATKACPI (0x00110013/14)")
             : "Unavailable";
 
         if (!_acpi.IsSimulated && (!fan1.HasValue || !fan2.HasValue))
         {
-            if (_winIoFans.IsWinIoReady)
+            // Layer 2: ASUS EC Mailbox over HID (VID 0B05, PID 4543 — zero driver, zero admin)
+            if (_ecHidFans.IsReady)
+            {
+                var (h1, h2) = _ecHidFans.ReadFans();
+                if (!fan1.HasValue && h1.HasValue) fan1 = h1;
+                if (!fan2.HasValue && h2.HasValue) fan2 = h2;
+                if (h1.HasValue || h2.HasValue)
+                    fanSource = fanSource == "Unavailable"
+                        ? "ASUS EC HID (0B05:4543)"
+                        : "ATKACPI + EC HID";
+            }
+
+            // Layer 3: ASUS DriverStore AsusWinIO64.dll (HealthyTable_FanRPM)
+            if ((!fan1.HasValue || !fan2.HasValue) && _winIoFans.IsWinIoReady)
             {
                 var (w1, w2) = _winIoFans.ReadWinIoFans();
                 if (!fan1.HasValue && w1.HasValue) fan1 = w1;
@@ -154,6 +177,7 @@ public sealed class TelemetryService : IDisposable
                         : "ATKACPI + AsusWinIO64";
             }
 
+            // Layer 4: ASUS WMI root\wmi AsusAtkWmi_WMNB
             if (!fan1.HasValue && !fan2.HasValue)
             {
                 var (m1, m2) = _winIoFans.ReadWmiFans();
@@ -164,11 +188,24 @@ public sealed class TelemetryService : IDisposable
                     fanSource = "ASUS WMI (AsusAtkWmi_WMNB)";
                 }
             }
+
+            // Layer 5: External read-only sensor bridges (HWiNFO64 Shared Memory / LHM WMI / Win32_Fan)
+            if (!fan1.HasValue && !fan2.HasValue)
+            {
+                var (e1, e2, extSrc) = _externalFans.ReadFans();
+                if (e1.HasValue || e2.HasValue)
+                {
+                    fan1 = e1;
+                    fan2 = e2;
+                    fanSource = extSrc ?? "External Sensor";
+                }
+            }
         }
 
         LastFanSensorSource = fanSource;
 
         double? cpuTemp = _acpi.GetAcpiTemperature(secondary: false)
+                          ?? (!_acpi.IsSimulated ? _ecHidFans.ReadCpuTemp() : null)
                           ?? (!_acpi.IsSimulated ? _winIoFans.ReadWinIoCpuTemp() : null)
                           ?? ReadFallbackCpuTemp();
         double? auxTemp = _acpi.GetAcpiTemperature(secondary: true);
@@ -412,8 +449,50 @@ public sealed class TelemetryService : IDisposable
         return (model, cpu, bios);
     }
 
+    /// <summary>
+    /// Builds a compact, copyable hardware fan diagnostic summary including every non-zero endpoint
+    /// in ASUS ACPI fan/thermal page 0x00110000..0x001100FF and all ASUS VID 0B05 HID interfaces.
+    /// </summary>
+    public string BuildFanDiagnosticsReport(HardwareCapabilities caps)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("=== ZenControl S14 Fan & Power Diagnostics ===");
+        sb.AppendLine($"Model:    {caps.SystemModel}");
+        sb.AppendLine($"CPU:      {caps.ProcessorName}");
+        sb.AppendLine($"BIOS:     {caps.BiosVersion}");
+        sb.AppendLine($"Elevated: {(caps.IsAdministrator ? "Administrator" : "Standard User")} | ATKACPI: {(caps.IsSimulated ? "Simulated" : caps.AcpiConnected ? "Connected" : "Disconnected")}");
+        sb.AppendLine($"Active Fan Source: {LastFanSensorSource}");
+        sb.AppendLine($"ATKACPI Raw32: Fan1(0x110013)=0x{_acpi.GetFanRpmRawUInt32(AsusAcpiConstants.CpuFanRpm):X8}, Fan2(0x110014)=0x{_acpi.GetFanRpmRawUInt32(AsusAcpiConstants.AuxFanRpm):X8}, Mid(0x110031)=0x{_acpi.GetFanRpmRawUInt32(AsusAcpiConstants.MidFanRpm):X8}");
+        sb.AppendLine($"ASUS EC HID:   {_ecHidFans.StatusNote}");
+        sb.AppendLine($"AsusWinIO64:   {_winIoFans.StatusNote} (Ver={_winIoFans.DiscoveredDllVersion ?? "N/A"})");
+        sb.AppendLine($"External:      {_externalFans.StatusNote}");
+
+        if (_acpi.IsConnected && !_acpi.IsSimulated)
+        {
+            var page11 = new List<string>();
+            for (uint i = 0; i <= 0xFF; i++)
+            {
+                uint id = 0x00110000u + i;
+                uint v = _acpi.DeviceGetRawUInt32(id);
+                if (v != 0 && v != 0xFFFFFFFEu && v != 0xFFFFFFFFu)
+                    page11.Add($"0x{id:X6}=0x{v:X}");
+            }
+            sb.AppendLine($"ACPI Page 0x0011xx responding ({page11.Count}): {(page11.Count > 0 ? string.Join(", ", page11) : "None")}");
+        }
+
+        if (_ecHidFans.DiscoveredAsusHidDevices.Count > 0)
+        {
+            sb.AppendLine("ASUS HID Interfaces (VID 0x0B05):");
+            foreach (string dev in _ecHidFans.DiscoveredAsusHidDevices.Take(12))
+                sb.AppendLine("  " + dev);
+        }
+
+        return sb.ToString();
+    }
+
     public void Dispose()
     {
+        _ecHidFans.Dispose();
         _winIoFans.Dispose();
         _cpuPowerCounter?.Dispose();
         _thermalZoneCounter?.Dispose();

@@ -10,7 +10,7 @@ namespace ZenControlS14.App.UI.Panels;
 
 /// <summary>
 /// Diagnostics tab cleanly split into two sub-tabs:
-/// 1) Hardware Capabilities (System Identity + Probed UX5406AA Endpoint Matrix)
+/// 1) Hardware Capabilities (System Identity + Probed UX5406AA Endpoint Matrix + Copy Fan Diagnostics)
 /// 2) ACPI Endpoint Scanner (Quick/Full DSTS probe + Export .txt/.json)
 /// </summary>
 public sealed class DiagnosticsPanel : UserControl
@@ -21,7 +21,9 @@ public sealed class DiagnosticsPanel : UserControl
     // Sub-tab 1: Capabilities
     private readonly Panel _capsPage;
     private readonly Label _identityLabel;
+    private readonly ZenButton _btnCopyFanDiag;
     private readonly ZenButton _btnRestartAdmin;
+    private readonly Label _diagFeedbackLabel;
     private readonly ListView _capsList;
 
     // Sub-tab 2: Endpoint Scanner
@@ -35,6 +37,7 @@ public sealed class DiagnosticsPanel : UserControl
 
     private AsusAcpiProtocol? _acpi;
     private HardwareCapabilities? _caps;
+    private Func<string>? _fanDiagBuilder;
     private IReadOnlyList<AcpiScanEntry> _lastEntries = [];
     private CancellationTokenSource? _scanCts;
 
@@ -43,7 +46,6 @@ public sealed class DiagnosticsPanel : UserControl
     public DiagnosticsPanel()
     {
         UiFactory.ConfigureDpiTab(this);
-        Padding = new Padding(20, 10, 20, 16);
 
         var root = new TableLayoutPanel
         {
@@ -62,7 +64,7 @@ public sealed class DiagnosticsPanel : UserControl
             Dock = DockStyle.Top,
             UseWindowSurface = true,
             BackColor = Theme.BgWindow,
-            Padding = new Padding(0, 0, 0, 8)
+            Padding = new Padding(0, 0, 0, 12)
         };
         _subTabs.AddTab("caps", "Hardware Capabilities");
         _subTabs.AddTab("scanner", "ACPI Endpoint Scanner");
@@ -76,16 +78,17 @@ public sealed class DiagnosticsPanel : UserControl
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 5,
             BackColor = Theme.BgCard
         };
         capLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         capLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         capLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         capLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        capLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         capLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        capLayout.Controls.Add(UiFactory.Heading("UX5406AA Hardware Identity & Probed ATKACPI Matrix"), 0, 0);
+        capLayout.Controls.Add(UiFactory.Heading("UX5406AA Hardware Identity & Multi-Backend Fan Matrix"), 0, 0);
         _identityLabel = UiFactory.Description("Detecting system model, processor, and BIOS...", ThemeRole.AccentCyan);
         capLayout.Controls.Add(_identityLabel, 0, 1);
 
@@ -94,16 +97,29 @@ public sealed class DiagnosticsPanel : UserControl
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
             BackColor = Theme.BgCard,
             Margin = new Padding(0, 0, 0, 8)
         };
-        _btnRestartAdmin = new ZenButton("Restart as Administrator (unlocks AsusWinIO64 Fan RPM)", primary: true, () => Theme.AccentAmber)
+
+        _btnCopyFanDiag = new ZenButton("Copy Fan Diagnostics", primary: true, () => Theme.AccentCyan)
         {
-            Margin = new Padding(0, 0, 8, 4)
+            Margin = new Padding(0, 0, 10, 6)
+        };
+        _btnCopyFanDiag.Click += (_, _) => CopyFanDiagnostics();
+
+        _btnRestartAdmin = new ZenButton("Restart as Administrator", primary: false, () => Theme.AccentAmber)
+        {
+            Margin = new Padding(0, 0, 10, 6)
         };
         _btnRestartAdmin.Click += (_, _) => RestartAsAdminRequested?.Invoke(this, EventArgs.Empty);
+
+        capTools.Controls.Add(_btnCopyFanDiag);
         capTools.Controls.Add(_btnRestartAdmin);
         capLayout.Controls.Add(capTools, 0, 2);
+
+        _diagFeedbackLabel = UiFactory.Description("Tip: If Fan RPM shows -- on your 2026 UX5406AA, click 'Copy Fan Diagnostics' to inspect every ACPI fan register and HID device, or run HWiNFO64 (Shared Memory enabled) for automatic tachometer sync.");
+        capLayout.Controls.Add(_diagFeedbackLabel, 0, 3);
 
         _capsList = new ListView
         {
@@ -116,10 +132,10 @@ public sealed class DiagnosticsPanel : UserControl
             Font = Theme.FontMono,
             Dock = DockStyle.Fill
         };
-        _capsList.Columns.Add("Capability", 260);
-        _capsList.Columns.Add("Endpoint / Driver", 180);
-        _capsList.Columns.Add("Status / Raw Value", 340);
-        capLayout.Controls.Add(_capsList, 0, 3);
+        _capsList.Columns.Add("Capability", 280);
+        _capsList.Columns.Add("Endpoint / Driver", 190);
+        _capsList.Columns.Add("Status / Raw Value", 420);
+        capLayout.Controls.Add(_capsList, 0, 4);
         _capsPage.Controls.Add(capLayout);
 
         // --- Sub-tab 2: Endpoint Scanner ---
@@ -146,16 +162,16 @@ public sealed class DiagnosticsPanel : UserControl
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
             BackColor = Theme.BgCard,
-            Margin = new Padding(0, 4, 0, 8)
+            Margin = new Padding(0, 6, 0, 10)
         };
 
-        _btnQuickScan = new ZenButton("Quick Scan (Thermal / Fan / Power)", primary: true, () => Theme.AccentCyan) { Margin = new Padding(0, 0, 8, 6) };
-        _btnFullScan = new ZenButton("Full Scan (0x0000..0x0016)") { Margin = new Padding(0, 0, 8, 6) };
-        _btnExport = new ZenButton("Export Report", primary: false, () => Theme.AccentEmerald) { Enabled = false, Margin = new Padding(0, 0, 12, 6) };
+        _btnQuickScan = new ZenButton("Quick Scan (Thermal / Fan / Power)", primary: true, () => Theme.AccentCyan) { Margin = new Padding(0, 0, 10, 8) };
+        _btnFullScan = new ZenButton("Full Scan (0x0000..0x0016)") { Margin = new Padding(0, 0, 10, 8) };
+        _btnExport = new ZenButton("Export Report", primary: false, () => Theme.AccentEmerald) { Enabled = false, Margin = new Padding(0, 0, 14, 8) };
         _progressBar = new ProgressBar
         {
-            Size = new Size(160, 20),
-            Margin = new Padding(0, 6, 0, 6),
+            Size = new Size(180, 22),
+            Margin = new Padding(0, 8, 0, 8),
             Style = ProgressBarStyle.Continuous
         };
         scanToolbar.Controls.AddRange([_btnQuickScan, _btnFullScan, _btnExport, _progressBar]);
@@ -172,10 +188,10 @@ public sealed class DiagnosticsPanel : UserControl
             Font = Theme.FontMono,
             Dock = DockStyle.Fill
         };
-        _scanList.Columns.Add("Endpoint", 110);
-        _scanList.Columns.Add("Category", 100);
-        _scanList.Columns.Add("Name", 270);
-        _scanList.Columns.Add("Decoded Response", 260);
+        _scanList.Columns.Add("Endpoint", 120);
+        _scanList.Columns.Add("Category", 110);
+        _scanList.Columns.Add("Name", 290);
+        _scanList.Columns.Add("Decoded Response", 320);
 
         _btnQuickScan.Click += async (_, _) => await RunScanAsync(fullRange: false);
         _btnFullScan.Click += async (_, _) => await RunScanAsync(fullRange: true);
@@ -198,18 +214,35 @@ public sealed class DiagnosticsPanel : UserControl
     {
         if (_capsList.Columns.Count == 3)
         {
-            _capsList.Columns[0].Width = Dpi.Scale(260, this);
-            _capsList.Columns[1].Width = Dpi.Scale(180, this);
-            _capsList.Columns[2].Width = Dpi.Scale(340, this);
+            _capsList.Columns[0].Width = Dpi.Scale(280, this);
+            _capsList.Columns[1].Width = Dpi.Scale(190, this);
+            _capsList.Columns[2].Width = Dpi.Scale(420, this);
         }
         if (_scanList.Columns.Count == 4)
         {
-            _scanList.Columns[0].Width = Dpi.Scale(110, this);
-            _scanList.Columns[1].Width = Dpi.Scale(100, this);
-            _scanList.Columns[2].Width = Dpi.Scale(270, this);
-            _scanList.Columns[3].Width = Dpi.Scale(260, this);
+            _scanList.Columns[0].Width = Dpi.Scale(120, this);
+            _scanList.Columns[1].Width = Dpi.Scale(110, this);
+            _scanList.Columns[2].Width = Dpi.Scale(290, this);
+            _scanList.Columns[3].Width = Dpi.Scale(320, this);
         }
-        _progressBar.Size = new Size(Dpi.Scale(160, this), Dpi.Scale(20, this));
+        _progressBar.Size = new Size(Dpi.Scale(180, this), Dpi.Scale(22, this));
+    }
+
+    private void CopyFanDiagnostics()
+    {
+        if (_fanDiagBuilder is null) return;
+        try
+        {
+            string report = _fanDiagBuilder();
+            Clipboard.SetText(report);
+            _diagFeedbackLabel.ForeColor = Theme.AccentEmerald;
+            _diagFeedbackLabel.Text = "Copied Fan & ACPI Diagnostics report to clipboard! You can paste it anywhere to inspect exact raw hardware responses.";
+        }
+        catch (Exception ex)
+        {
+            _diagFeedbackLabel.ForeColor = Theme.AccentAmber;
+            _diagFeedbackLabel.Text = $"Could not copy diagnostics: {ex.Message}";
+        }
     }
 
     public void RefreshSubPagesTheme()
@@ -230,10 +263,11 @@ public sealed class DiagnosticsPanel : UserControl
         _subHost.ResumeLayout();
     }
 
-    public void Bind(AsusAcpiProtocol acpi, HardwareCapabilities caps, string winIoStatusNote)
+    public void Bind(AsusAcpiProtocol acpi, HardwareCapabilities caps, string winIoStatusNote, Func<string> fanDiagBuilder)
     {
         _acpi = acpi;
         _caps = caps;
+        _fanDiagBuilder = fanDiagBuilder;
 
         string conn = caps.IsSimulated
             ? @"SIMULATED (\\.\ATKACPI not found)"
@@ -248,10 +282,14 @@ public sealed class DiagnosticsPanel : UserControl
         _capsList.Items.Clear();
         AddCapRow("Thermal Mode Control", caps.ActiveModeEndpointName, caps.SupportsVivoThermalMode || caps.SupportsRogThermalMode);
         AddCapRow("Primary CPU Fan RPM (ATKACPI)", "0x00110013", caps.SupportsPrimaryFanRpm,
-            caps.SupportsPrimaryFanRpm ? $"Supported (raw=0x{caps.RawAcpiFan1:X})" : $"Not reported (raw={caps.RawAcpiFan1})");
+            caps.SupportsPrimaryFanRpm ? $"Supported (raw=0x{caps.RawAcpiFan1UInt:X8})" : $"Not reported (raw=0x{caps.RawAcpiFan1UInt:X8})");
         AddCapRow("Secondary Aux Fan RPM (ATKACPI)", "0x00110014", caps.SupportsSecondaryFanRpm,
-            caps.SupportsSecondaryFanRpm ? $"Supported (raw=0x{caps.RawAcpiFan2:X})" : $"Not reported (raw={caps.RawAcpiFan2})");
-        AddCapRow("ASUS System Analysis Fan Driver", "AsusWinIO64.dll", caps.SupportsAsusWinIo, winIoStatusNote);
+            caps.SupportsSecondaryFanRpm ? $"Supported (raw=0x{caps.RawAcpiFan2UInt:X8})" : $"Not reported (raw=0x{caps.RawAcpiFan2UInt:X8})");
+        AddCapRow("Mid Fan RPM (ATKACPI)", "0x00110031", caps.SupportsMidFanRpm,
+            caps.SupportsMidFanRpm ? $"Supported (raw=0x{caps.RawAcpiMidFanUInt:X8})" : $"Not reported (raw=0x{caps.RawAcpiMidFanUInt:X8})");
+        AddCapRow("ASUS EC Mailbox over HID", "VID 0B05 : PID 4543", caps.SupportsEcHid, caps.EcHidStatus);
+        AddCapRow("ASUS System Analysis Driver", "AsusWinIO64.dll", caps.SupportsAsusWinIo, winIoStatusNote);
+        AddCapRow("External Sensor Bridge", "HWiNFO SM2 / LHM / WMI", caps.ExternalSensorStatus.StartsWith("Active", StringComparison.OrdinalIgnoreCase), caps.ExternalSensorStatus);
         AddCapRow("Custom CPU Fan Curve (16B)", "0x00110024", caps.SupportsCustomCpuFanCurve);
         AddCapRow("Custom Aux Fan Curve (16B)", "0x00110025", caps.SupportsCustomAuxFanCurve);
         AddCapRow("2026 Fan Hysteresis", "0x00110034", caps.SupportsFanHysteresis);
@@ -371,6 +409,11 @@ public sealed class DiagnosticsPanel : UserControl
             }
             sb.AppendLine("==========================================================");
             sb.AppendLine();
+            if (_fanDiagBuilder is not null)
+            {
+                sb.AppendLine(_fanDiagBuilder());
+                sb.AppendLine();
+            }
             foreach (var e in _lastEntries)
             {
                 sb.AppendLine($"0x{e.DeviceId:X8}  [{e.Category,-10}]  {e.KnownName,-38}  =>  {e.DecodedSummary}");

@@ -48,6 +48,7 @@ public sealed class AsusWinIoFanProvider : IDisposable
 
     public bool IsWinIoReady { get; private set; }
     public string? DiscoveredDllPath { get; private set; }
+    public string? DiscoveredDllVersion { get; private set; }
     public int DetectedFanCount { get; private set; }
     public string StatusNote { get; private set; } = "Not initialized";
 
@@ -67,6 +68,12 @@ public sealed class AsusWinIoFanProvider : IDisposable
                 StatusNote = "AsusWinIO64.dll not found in DriverStore (install ASUS System Control Interface v3 / MyASUS)";
                 return;
             }
+
+            try
+            {
+                DiscoveredDllVersion = FileVersionInfo.GetVersionInfo(path).FileVersion;
+            }
+            catch { }
 
             IntPtr handle = LoadLibraryEx(path, IntPtr.Zero, LOAD_WITH_ALTERED_SEARCH_PATH);
             if (handle == IntPtr.Zero)
@@ -105,15 +112,16 @@ public sealed class AsusWinIoFanProvider : IDisposable
                 {
                     DetectedFanCount = count;
                     IsWinIoReady = true;
-                    StatusNote = $"Active ({count} fan(s) via AsusWinIO64.dll)";
+                    StatusNote = $"Active ({count} fan(s) via AsusWinIO64.dll {DiscoveredDllVersion ?? ""})".Trim();
                 }
                 else
                 {
                     DetectedFanCount = 0;
                     IsWinIoReady = false;
+                    string ver = string.IsNullOrEmpty(DiscoveredDllVersion) ? "" : $" v{DiscoveredDllVersion}";
                     StatusNote = IsRunningAsAdministrator()
-                        ? $"AsusWinIO64.dll loaded, HealthyTable_FanCounts={count} (ensure ASUS System Analysis service is running)"
-                        : $"AsusWinIO64.dll loaded, HealthyTable_FanCounts={count} — try Restart as Administrator";
+                        ? $"AsusWinIO64.dll{ver} returned FanCounts={count} (ASUS SCI v3.1.41+ restricts AsusSAIO to LocalSystem)"
+                        : $"AsusWinIO64.dll{ver} returned FanCounts={count} (try Restart as Administrator, or enable HWiNFO64 Shared Memory)";
                 }
             }
         }
@@ -168,7 +176,7 @@ public sealed class AsusWinIoFanProvider : IDisposable
     }
 
     /// <summary>
-    /// Fallback WMI DSTS query against root\wmi AsusAtkWmi_WMNB for 0x00110013 / 0x00110014.
+    /// Fallback WMI DSTS query against root\wmi AsusAtkWmi_WMNB for 0x00110013 / 0x00110014 / 0x00110031.
     /// </summary>
     public (int? Fan1Rpm, int? Fan2Rpm) ReadWmiFans()
     {
@@ -192,7 +200,8 @@ public sealed class AsusWinIoFanProvider : IDisposable
                 _wmiAvailable = true;
 
                 int? f1 = InvokeWmiDstsFan(wmiObj, AsusAcpiConstants.CpuFanRpm);
-                int? f2 = InvokeWmiDstsFan(wmiObj, AsusAcpiConstants.AuxFanRpm);
+                int? f2 = InvokeWmiDstsFan(wmiObj, AsusAcpiConstants.AuxFanRpm)
+                          ?? InvokeWmiDstsFan(wmiObj, AsusAcpiConstants.MidFanRpm);
                 return (f1, f2);
             }
         }
@@ -212,8 +221,8 @@ public sealed class AsusWinIoFanProvider : IDisposable
             inParams["Device_ID"] = deviceId;
             using var outParams = wmiObj.InvokeMethod("DSTS", inParams, null);
             if (outParams?["device_status"] is null) return null;
-            int status = Convert.ToInt32(outParams["device_status"]) - 65536;
-            return AsusAcpiProtocol.DecodeFanRpmRaw(status);
+            uint raw32 = Convert.ToUInt32(outParams["device_status"]);
+            return AsusAcpiProtocol.DecodeFanRpmUInt32(raw32);
         }
         catch
         {

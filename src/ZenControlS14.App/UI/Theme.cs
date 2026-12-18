@@ -143,20 +143,40 @@ public static class Theme
     public static Color SecondaryButtonHoverBg => _current.SecondaryButtonHoverBg;
     public static Color TooltipBg => _current.TooltipBg;
 
-    // Native Windows 11 typography scale (clean, balanced proportions at 100%..200% DPI scaling)
-    public static readonly Font FontBrand = new("Segoe UI", 11.5f, FontStyle.Bold);
-    public static readonly Font FontHeading = new("Segoe UI", 10.5f, FontStyle.Bold);
-    public static readonly Font FontSubheading = new("Segoe UI", 9.5f, FontStyle.Bold);
-    public static readonly Font FontBody = new("Segoe UI", 9f, FontStyle.Regular);
-    public static readonly Font FontSmall = new("Segoe UI", 8.25f, FontStyle.Regular);
-    public static readonly Font FontCaptionBold = new("Segoe UI", 8f, FontStyle.Bold);
-    public static readonly Font FontMetric = new("Segoe UI", 15.5f, FontStyle.Bold);
-    public static readonly Font FontTab = new("Segoe UI", 9f, FontStyle.Regular);
-    public static readonly Font FontTabActive = new("Segoe UI", 9f, FontStyle.Bold);
-    public static readonly Font FontButton = new("Segoe UI", 8.75f, FontStyle.Regular);
-    public static readonly Font FontButtonBold = new("Segoe UI", 8.75f, FontStyle.Bold);
-    public static readonly Font FontMono = new("Consolas", 8.75f, FontStyle.Regular);
-    public static readonly Font FontMonoBold = new("Consolas", 9.25f, FontStyle.Bold);
+    private static string ResolveFontFamily(params string[] preferred)
+    {
+        try
+        {
+            using var installed = new System.Drawing.Text.InstalledFontCollection();
+            var names = new HashSet<string>(installed.Families.Select(f => f.Name), StringComparer.OrdinalIgnoreCase);
+            foreach (string candidate in preferred)
+            {
+                if (names.Contains(candidate))
+                    return candidate;
+            }
+        }
+        catch { }
+        return preferred[^1];
+    }
+
+    private static readonly string UiDisplayFamily = ResolveFontFamily("Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI");
+    private static readonly string UiTextFamily = ResolveFontFamily("Segoe UI Variable Text", "Segoe UI");
+    private static readonly string MonoFamily = ResolveFontFamily("Cascadia Mono", "Consolas");
+
+    // Spacious Windows 11 Fluent typography scale — crisp and effortlessly readable at 100%..200% DPI
+    public static readonly Font FontBrand = new(UiDisplayFamily, 13.5f, FontStyle.Bold);
+    public static readonly Font FontHeading = new(UiDisplayFamily, 12f, FontStyle.Bold);
+    public static readonly Font FontSubheading = new(UiTextFamily, 10.5f, FontStyle.Bold);
+    public static readonly Font FontBody = new(UiTextFamily, 10f, FontStyle.Regular);
+    public static readonly Font FontSmall = new(UiTextFamily, 9.25f, FontStyle.Regular);
+    public static readonly Font FontCaptionBold = new(UiTextFamily, 8.75f, FontStyle.Bold);
+    public static readonly Font FontMetric = new(UiDisplayFamily, 20.5f, FontStyle.Bold);
+    public static readonly Font FontTab = new(UiTextFamily, 9.75f, FontStyle.Regular);
+    public static readonly Font FontTabActive = new(UiTextFamily, 9.75f, FontStyle.Bold);
+    public static readonly Font FontButton = new(UiTextFamily, 9.5f, FontStyle.Regular);
+    public static readonly Font FontButtonBold = new(UiTextFamily, 9.5f, FontStyle.Bold);
+    public static readonly Font FontMono = new(MonoFamily, 9.5f, FontStyle.Regular);
+    public static readonly Font FontMonoBold = new(MonoFamily, 10.25f, FontStyle.Bold);
 
     public static Color AccentForMode(ThermalMode mode) => mode switch
     {

@@ -123,6 +123,15 @@ public sealed class AsusAcpiProtocolTests
         Assert.Equal(0, AsusAcpiProtocol.DecodeFanRpmRaw(0));
         Assert.Null(AsusAcpiProtocol.DecodeFanRpmRaw(-1));
         Assert.Null(AsusAcpiProtocol.DecodeFanRpmRaw(20000));
+
+        // 32-bit unsigned presence-bit decoding (including bit 19 full-speed flag & bit 31)
+        Assert.Equal(6300, AsusAcpiProtocol.DecodeFanRpmUInt32(0x0009003Fu));
+        Assert.Equal(3400, AsusAcpiProtocol.DecodeFanRpmUInt32(0x80010022u));
+        Assert.Equal(2700, AsusAcpiProtocol.DecodeFanRpmUInt32(0x00010A8Cu));
+        Assert.Equal(0, AsusAcpiProtocol.DecodeFanRpmUInt32(0x00010000u));
+        Assert.Null(AsusAcpiProtocol.DecodeFanRpmUInt32(0x00000000u));
+        Assert.Null(AsusAcpiProtocol.DecodeFanRpmUInt32(0xFFFFFFFEu));
+        Assert.Null(AsusAcpiProtocol.DecodeFanRpmUInt32(0xFFFFFFFFu));
     }
 
     [Fact]

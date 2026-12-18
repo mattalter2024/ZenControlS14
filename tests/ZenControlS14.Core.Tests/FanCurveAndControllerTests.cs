@@ -73,6 +73,10 @@ public sealed class FanCurveAndControllerTests
     {
         public List<CpuSettings> Applied { get; } = new();
         public void ApplyCpuSettings(CpuSettings settings) => Applied.Add(settings);
+        public (bool Success, string Detail) SetWindowsPowerModeOverlay(string overlayGuid) => (true, "OK");
+        public IReadOnlyList<PowerPlanInfo> GetAvailablePowerPlans() => [GetActivePowerPlan()];
+        public PowerPlanInfo GetActivePowerPlan() => new(new Guid("381b4222-f694-41f0-9685-ff5bb260df2e"), "Balanced", true);
+        public (bool Success, string Detail) SetActivePowerPlan(Guid schemeGuid) => (true, "OK");
         public string GetActivePowerModeGuid() => Ux5406AaHardwareSpecs.WinPowerModeBalanced;
         public CpuBoostMode? GetCpuBoostMode() => CpuBoostMode.EfficientAggressive;
         public int? GetMaxProcessorStatePercent() => 100;

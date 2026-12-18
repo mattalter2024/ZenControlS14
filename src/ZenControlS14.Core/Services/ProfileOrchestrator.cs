@@ -3,12 +3,18 @@ using ZenControlS14.Core.Models;
 
 namespace ZenControlS14.Core.Services;
 
+public sealed record PowerPlanInfo(Guid Guid, string Name, bool IsActive);
+
 /// <summary>
 /// Abstracts Windows Power Plan, Power Mode Overlay, CPU Boost, EPP, and Processor State/Frequency writes.
 /// </summary>
 public interface IWindowsPowerController
 {
     void ApplyCpuSettings(CpuSettings settings);
+    (bool Success, string Detail) SetWindowsPowerModeOverlay(string overlayGuid);
+    IReadOnlyList<PowerPlanInfo> GetAvailablePowerPlans();
+    PowerPlanInfo GetActivePowerPlan();
+    (bool Success, string Detail) SetActivePowerPlan(Guid schemeGuid);
     string GetActivePowerModeGuid();
     CpuBoostMode? GetCpuBoostMode();
     int? GetMaxProcessorStatePercent();

@@ -32,7 +32,6 @@ public sealed class FanTuningPanel : UserControl
     public FanTuningPanel()
     {
         UiFactory.ConfigureDpiTab(this);
-        Padding = new Padding(20, 14, 20, 16);
         AutoScroll = true;
 
         var root = new TableLayoutPanel

@@ -16,7 +16,6 @@ public sealed class LiveMonitorPanel : UserControl
     public LiveMonitorPanel()
     {
         UiFactory.ConfigureDpiTab(this);
-        Padding = new Padding(20, 14, 20, 16);
 
         var root = new TableLayoutPanel
         {
@@ -26,14 +25,14 @@ public sealed class LiveMonitorPanel : UserControl
             BackColor = Theme.BgWindow
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 54f));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 46f));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 52f));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 48f));
 
         // Top: Large full-width rolling Telemetry Chart
         _chart = new TelemetryChart
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 0, 14)
+            Margin = new Padding(0, 0, 0, 18)
         };
         root.Controls.Add(_chart, 0, 0);
 
@@ -54,7 +53,7 @@ public sealed class LiveMonitorPanel : UserControl
             ("fan1", "Primary Fan 1 (CPU)"),
             ("fan2", "Secondary Fan 2 (Aux)"),
             ("fan_src", "Fan RPM Sensor Source")
-        ], new Padding(0, 0, 8, 0)), 0, 0);
+        ], new Padding(0, 0, 10, 0)), 0, 0);
 
         bottomGrid.Controls.Add(BuildSensorCard("CPU & Power Telemetry", [
             ("cpu_watts", "CPU Package Power (EMI RAPL)"),
@@ -62,7 +61,7 @@ public sealed class LiveMonitorPanel : UserControl
             ("cpu_load", "Total CPU Utilization"),
             ("cpu_boost", "Windows Power / CPU Boost"),
             ("battery", "Battery State & Rate")
-        ], new Padding(8, 0, 0, 0)), 1, 0);
+        ], new Padding(10, 0, 0, 0)), 1, 0);
 
         root.Controls.Add(bottomGrid, 0, 1);
         Controls.Add(root);

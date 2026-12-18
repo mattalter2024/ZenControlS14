@@ -27,13 +27,21 @@ public sealed class HardwareCapabilities
     public bool SupportsIntelCoreConfig { get; set; }     // 0x001200D2
 
     // Extended Fan RPM Diagnostics
+    public bool SupportsMidFanRpm { get; set; }
+    public bool SupportsEcHid { get; set; }
+    public string EcHidStatus { get; set; } = "Not probed";
     public bool SupportsAsusWinIo { get; set; }
     public string? AsusWinIoPath { get; set; }
+    public string? AsusWinIoVersion { get; set; }
     public int AsusWinIoFanCount { get; set; }
+    public string ExternalSensorStatus { get; set; } = "Not probed";
     public string FanSensorSource { get; set; } = "Probing...";
     public bool IsAdministrator { get; set; }
     public int RawAcpiFan1 { get; set; } = -1;
     public int RawAcpiFan2 { get; set; } = -1;
+    public uint RawAcpiFan1UInt { get; set; }
+    public uint RawAcpiFan2UInt { get; set; }
+    public uint RawAcpiMidFanUInt { get; set; }
 
     public string ActiveModeEndpointName =>
         SupportsVivoThermalMode ? "Zenbook / VivoBook (0x00110019)" :
